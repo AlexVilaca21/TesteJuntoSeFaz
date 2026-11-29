@@ -13,7 +13,7 @@ function formatValidationErrors(errors: ValidationError[]): string {
     : 'Confira os dados enviados. Alguns valores estão inválidos.';
 }
 
-type ValidateSource = 'body' | 'query';
+type ValidateSource = 'body' | 'query' | 'params';
 
 export function validateDto<T extends object>(
   DtoClass: ClassConstructor<T>,
@@ -24,7 +24,13 @@ export function validateDto<T extends object>(
     _res: Response,
     next: NextFunction,
   ): Promise<void> => {
-    const raw = source === 'query' ? req.query : req.body;
+    const raw =
+      source === 'query'
+        ? req.query
+        : source === 'params'
+          ? req.params
+          : req.body;
+
     const instance = plainToInstance(DtoClass, raw, {
       enableImplicitConversion: false,
     });
@@ -40,6 +46,8 @@ export function validateDto<T extends object>(
 
     if (source === 'query') {
       req.query = instance as Request['query'];
+    } else if (source === 'params') {
+      req.params = instance as Request['params'];
     } else {
       req.body = instance;
     }

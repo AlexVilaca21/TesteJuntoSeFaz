@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authenticate } from 'middlewares/auth';
 import { asyncHandler } from 'middlewares/async-handler';
+import { authRateLimiter } from 'middlewares/rate-limit';
 import { validateDto } from 'middlewares/validate';
 import { authService } from 'modules/auth/auth.service';
 import { LoginDto } from 'modules/auth/dto/login.dto';
@@ -11,17 +12,20 @@ export const authRouter = Router();
 
 authRouter.post(
   '/login',
+  authRateLimiter,
   validateDto(LoginDto),
   asyncHandler(async (req, res) => {
     res.json(await authService.login(req.body));
   }),
 );
 
+/** Alias de POST /users — cadastro + JWT. */
 authRouter.post(
   '/register',
+  authRateLimiter,
   validateDto(RegisterDto),
   asyncHandler(async (req, res) => {
-    res.json(await authService.register(req.body));
+    res.status(201).json(await authService.register(req.body));
   }),
 );
 

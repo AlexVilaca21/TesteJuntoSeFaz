@@ -12,6 +12,10 @@ type JwtPayload = {
   role: AuthUser['role'];
 };
 
+/**
+ * Exige `Authorization: Bearer <accessToken>` obtido em login/cadastro.
+ * O token JWT identifica o usuário e o papel em todas as rotas protegidas.
+ */
 export async function authenticate(
   req: Request,
   _res: Response,
@@ -20,17 +24,39 @@ export async function authenticate(
   const header = req.headers.authorization;
 
   if (!header?.startsWith('Bearer ')) {
-    next(new AppError(401, 'Sessão expirada ou não autenticada. Entre novamente.'));
+    next(
+      new AppError(
+        401,
+        'Informe o token JWT no header Authorization: Bearer <token>.',
+      ),
+    );
     return;
   }
 
-  const token = header.slice('Bearer '.length);
+  const token = header.slice('Bearer '.length).trim();
+
+  if (!token) {
+    next(
+      new AppError(
+        401,
+        'Informe o token JWT no header Authorization: Bearer <token>.',
+      ),
+    );
+    return;
+  }
 
   try {
     const payload = jwt.verify(token, env.jwtSecret) as JwtPayload;
     const user = await usersService.findById(payload.sub);
 
     if (!user) {
+      next(
+        new AppError(401, 'Sessão expirada ou inválida. Entre novamente.'),
+      );
+      return;
+    }
+
+    if (payload.role && payload.role !== user.role) {
       next(
         new AppError(401, 'Sessão expirada ou inválida. Entre novamente.'),
       );

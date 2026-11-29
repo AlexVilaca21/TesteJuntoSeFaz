@@ -10,12 +10,18 @@ import { AuthUser } from 'modules/auth/types/auth-user';
 import { seatingLiveService } from 'modules/events/seating-live.service';
 import { prisma } from 'modules/prisma/prisma';
 import { AppError } from 'shared/http/app-error';
-import { TicketResponseDto, ValidateTicketResponseDto } from './dto/ticket.dto';
+import {
+  GateTicketSummaryDto,
+  SharedTicketResponseDto,
+  TicketResponseDto,
+  ValidateTicketResponseDto,
+} from './dto/ticket.dto';
 import { ValidateTicketDto } from './dto/validate-ticket.dto';
 import { qrCodeService } from './qr-code.service';
 
 type TicketWithRelations = Ticket & {
   seat: Seat | null;
+  user?: { name: string } | null;
   reservation: {
     event: PublishedEvent;
   };
@@ -64,17 +70,27 @@ class TicketsService {
     return Promise.all(tickets.map((ticket) => this.toDto(ticket)));
   }
 
-  async findOne(id: string, user: AuthUser): Promise<TicketResponseDto> {
+  async findOne(
+    id: string,
+    user: AuthUser,
+  ): Promise<TicketResponseDto | ReturnType<TicketsService['toGateSummary']>> {
     const ticket = await this.findWithRelations(id);
     this.assertCanView(ticket, user);
-    return this.toDto(ticket);
+
+    // QR assinado só para o dono autenticado.
+    if (user.role === 'CLIENT' && ticket.userId === user.id) {
+      return this.toDto(ticket);
+    }
+
+    return this.toGateSummary(ticket);
   }
 
-  async findByShareToken(token: string): Promise<TicketResponseDto> {
+  async findByShareToken(token: string): Promise<SharedTicketResponseDto> {
     const ticket = await prisma.ticket.findUnique({
       where: { shareToken: token },
       include: {
         seat: true,
+        user: { select: { name: true } },
         reservation: { include: { event: true } },
       },
     });
@@ -83,7 +99,7 @@ class TicketsService {
       throw new AppError(404, 'Link de ingresso inválido');
     }
 
-    return this.toDto(ticket);
+    return this.toSharedDto(ticket);
   }
 
   async share(id: string, userId: string): Promise<{ shareToken: string }> {
@@ -185,6 +201,7 @@ class TicketsService {
       where: { code: code.toUpperCase() },
       include: {
         seat: true,
+        user: { select: { name: true } },
         reservation: { include: { event: true } },
       },
     });
@@ -218,6 +235,7 @@ class TicketsService {
         result: 'ALREADY_USED',
         message: 'Ingresso já utilizado',
         usedAt: ticket.usedAt?.toISOString(),
+        ticket: this.toGateSummary(ticket),
       };
     }
 
@@ -238,10 +256,12 @@ class TicketsService {
     return {
       result: 'VALID',
       message: 'Ingresso válido',
-      ticket: await this.toDto(fresh),
+      ticket: this.toGateSummary(fresh),
+      usedAt: fresh.usedAt?.toISOString(),
     };
   }
 
+  /** Resposta autenticada do dono — único lugar que emite QR assinado. */
   async toDto(ticket: TicketWithRelations): Promise<TicketResponseDto> {
     const cancelled = ticket.status === TicketStatus.CANCELLED;
     const qrPayload = cancelled ? '' : qrCodeService.sign(ticket.code);
@@ -260,21 +280,54 @@ class TicketsService {
       usedAt: ticket.usedAt?.toISOString(),
       cancelledAt: ticket.cancelledAt?.toISOString(),
       createdAt: ticket.createdAt.toISOString(),
-      event: {
-        id: event.ticketmasterId,
-        name: event.name,
-        imageUrl: event.imageUrl ?? undefined,
-        startDate: event.startDate ?? undefined,
-        startTime: event.startTime ?? undefined,
-        venueName: event.venueName ?? undefined,
-        venueCity: event.venueCity ?? undefined,
-        venueStateCode: event.venueStateCode ?? undefined,
-      },
+      event: this.toEventDto(event),
       seat: {
         id: ticket.seat?.id ?? ticket.seatId ?? '',
         row: ticket.seatRow,
         number: ticket.seatNumber,
       },
+    };
+  }
+
+  /** Link público: só exibição, sem material de entrada. */
+  toSharedDto(ticket: TicketWithRelations): SharedTicketResponseDto {
+    return {
+      status: ticket.status,
+      holderName: ticket.user?.name ?? 'Titular',
+      event: this.toEventDto(ticket.reservation.event),
+      seat: {
+        row: ticket.seatRow,
+        number: ticket.seatNumber,
+      },
+      createdAt: ticket.createdAt.toISOString(),
+    };
+  }
+
+  toGateSummary(ticket: TicketWithRelations): GateTicketSummaryDto {
+    return {
+      id: ticket.id,
+      status: ticket.status,
+      holderName: ticket.user?.name,
+      event: this.toEventDto(ticket.reservation.event),
+      seat: {
+        id: ticket.seat?.id ?? ticket.seatId ?? '',
+        row: ticket.seatRow,
+        number: ticket.seatNumber,
+      },
+      usedAt: ticket.usedAt?.toISOString(),
+    };
+  }
+
+  private toEventDto(event: PublishedEvent) {
+    return {
+      id: event.ticketmasterId,
+      name: event.name,
+      imageUrl: event.imageUrl ?? undefined,
+      startDate: event.startDate ?? undefined,
+      startTime: event.startTime ?? undefined,
+      venueName: event.venueName ?? undefined,
+      venueCity: event.venueCity ?? undefined,
+      venueStateCode: event.venueStateCode ?? undefined,
     };
   }
 
@@ -297,6 +350,7 @@ class TicketsService {
       where: { id },
       include: {
         seat: true,
+        user: { select: { name: true } },
         reservation: { include: { event: true } },
       },
     });

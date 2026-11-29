@@ -2,8 +2,10 @@ import 'reflect-metadata';
 import { join } from 'path';
 import cors from 'cors';
 import express from 'express';
+import helmet from 'helmet';
 import { env } from 'config/env';
 import { errorHandler } from 'middlewares/error-handler';
+import { apiRateLimiter } from 'middlewares/rate-limit';
 import { AppError } from 'shared/http/app-error';
 import { apiRouter } from 'routes/index';
 
@@ -25,7 +27,16 @@ function isAllowedOrigin(origin: string): boolean {
 export function createApp(): express.Application {
   const app = express();
 
-  app.use(express.json());
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
+
+  app.use(express.json({ limit: '32kb' }));
 
   app.use(
     cors({
@@ -39,7 +50,7 @@ export function createApp(): express.Application {
 
   app.use('/uploads', express.static(join(process.cwd(), 'uploads')));
 
-  app.use('/api', apiRouter);
+  app.use('/api', apiRateLimiter, apiRouter);
 
   app.use((_req, _res, next) => {
     next(new AppError(404, 'Não encontramos o que você procurou.'));

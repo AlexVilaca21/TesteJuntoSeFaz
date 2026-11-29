@@ -14,20 +14,20 @@ type JwtPayload = {
   role: AuthUser['role'];
 };
 
+/**
+ * Hash bcrypt fixo só para equalizar o tempo de resposta
+ * quando o e-mail não existe (mitiga enumeração por timing).
+ */
+const DUMMY_PASSWORD_HASH =
+  '$2b$12$YWTb0ZE9lFUMZrQPqqp0q.cEj3kEFO9YtfBv1ZH7FBSz3.Vc1GsDa';
+
 class AuthService {
   async login(dto: LoginDto): Promise<AuthResponseDto> {
     const user = await usersService.findByEmail(dto.email);
+    const hash = user?.passwordHash ?? DUMMY_PASSWORD_HASH;
+    const passwordMatches = await bcrypt.compare(dto.password, hash);
 
-    if (!user) {
-      throw new AppError(401, 'E-mail ou senha inválidos');
-    }
-
-    const passwordMatches = await bcrypt.compare(
-      dto.password,
-      user.passwordHash,
-    );
-
-    if (!passwordMatches) {
+    if (!user || !passwordMatches) {
       throw new AppError(401, 'E-mail ou senha inválidos');
     }
 
@@ -40,11 +40,7 @@ class AuthService {
   }
 
   async register(dto: RegisterDto): Promise<AuthResponseDto> {
-    const user = await usersService.createClient(
-      dto.name,
-      dto.email,
-      dto.password,
-    );
+    const user = await usersService.createClient(dto);
 
     return this.buildAuthResponse({
       id: user.id,
@@ -54,7 +50,7 @@ class AuthService {
     });
   }
 
-  private buildAuthResponse(user: AuthUser): AuthResponseDto {
+  buildAuthResponse(user: AuthUser): AuthResponseDto {
     const payload: JwtPayload = {
       sub: user.id,
       email: user.email,
@@ -62,7 +58,11 @@ class AuthService {
     };
 
     return {
-      accessToken: jwt.sign(payload, env.jwtSecret, { expiresIn: '7d' }),
+      accessToken: jwt.sign(payload, env.jwtSecret, {
+        expiresIn: env.jwtExpiresIn as jwt.SignOptions['expiresIn'],
+      }),
+      tokenType: 'Bearer',
+      expiresIn: env.jwtExpiresIn,
       user,
     };
   }

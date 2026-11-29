@@ -6,6 +6,7 @@ import {
 } from 'middlewares/auth';
 import { asyncHandler } from 'middlewares/async-handler';
 import { validateDto } from 'middlewares/validate';
+import { ShareTokenParamDto } from 'modules/tickets/dto/share-token-param.dto';
 import { ValidateTicketDto } from 'modules/tickets/dto/validate-ticket.dto';
 import { ticketsService } from 'modules/tickets/tickets.service';
 import { routeParam } from 'shared/utils/route-param';
@@ -21,8 +22,10 @@ ticketsRouter.get(
   }),
 );
 
+/** Público: só dados de exibição — nunca QR/código/shareToken. */
 ticketsRouter.get(
   '/shared/:token',
+  validateDto(ShareTokenParamDto, 'params'),
   asyncHandler(async (req, res) => {
     res.json(await ticketsService.findByShareToken(routeParam(req, 'token')));
   }),

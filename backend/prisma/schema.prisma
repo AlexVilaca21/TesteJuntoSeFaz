@@ -63,6 +63,7 @@ model Seat {
 }
 
 enum ReservationStatus {
+  PENDING
   PAID
   REFUSED
 }
@@ -78,7 +79,34 @@ model Reservation {
   currency  String
   seats     Seat[]
   tickets   Ticket[]
+  payment   Payment?
   createdAt DateTime           @default(now())
+}
+
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  FAILED
+}
+
+model Payment {
+  id               String        @id @default(uuid())
+  gatewayPaymentId String        @unique
+  reservationId    String        @unique
+  reservation      Reservation   @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  userId           String
+  amount           Decimal       @db.Decimal(10, 2)
+  currency         String
+  method           String
+  status           PaymentStatus
+  reference        String
+  pixCode          String?
+  environment      String?
+  simulated        Boolean       @default(true)
+  gatewayPayload   Json?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
 }
 
 enum TicketStatus {
