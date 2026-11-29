@@ -1,0 +1,51 @@
+import 'reflect-metadata';
+import { join } from 'path';
+import cors from 'cors';
+import express from 'express';
+import { env } from 'config/env';
+import { errorHandler } from 'middlewares/error-handler';
+import { AppError } from 'shared/http/app-error';
+import { apiRouter } from 'routes/index';
+
+function isAllowedOrigin(origin: string): boolean {
+  const extra = env.frontendOrigin;
+
+  try {
+    const { hostname } = new URL(origin);
+    return (
+      hostname === 'localhost' ||
+      hostname.endsWith('.onrender.com') ||
+      origin === extra
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function createApp(): express.Application {
+  const app = express();
+
+  app.use(express.json());
+
+  app.use(
+    cors({
+      origin(origin, callback) {
+        callback(null, !origin || isAllowedOrigin(origin));
+      },
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization'],
+    }),
+  );
+
+  app.use('/uploads', express.static(join(process.cwd(), 'uploads')));
+
+  app.use('/api', apiRouter);
+
+  app.use((_req, _res, next) => {
+    next(new AppError(404, 'Não encontramos o que você procurou.'));
+  });
+
+  app.use(errorHandler);
+
+  return app;
+}
