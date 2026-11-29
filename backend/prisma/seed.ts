@@ -5,33 +5,33 @@ import { buildSeatLayout } from '../src/shared/utils/seat-layout';
 const prisma = new PrismaClient();
 
 const SEED_PASSWORD = 'senha123';
-const SEED_EVENT_ID = 'seed-noite-elite';
+const SEED_EVENT_ID = 'seed-abertura-lugarcerto';
 
 const users: Array<{ name: string; email: string; role: Role }> = [
   {
-    name: 'Organizador Elite',
-    email: 'organizador@elite.dev',
+    name: 'Organizador LugarCerto',
+    email: 'organizador@lugarcerto.dev',
     role: Role.ORGANIZER,
   },
   {
     name: 'Cliente Ana',
-    email: 'cliente@elite.dev',
+    email: 'cliente@lugarcerto.dev',
     role: Role.CLIENT,
   },
   {
     name: 'Cliente Bruno',
-    email: 'cliente2@elite.dev',
+    email: 'cliente2@lugarcerto.dev',
     role: Role.CLIENT,
   },
   {
     name: 'Portaria',
-    email: 'portaria@elite.dev',
+    email: 'portaria@lugarcerto.dev',
     role: Role.GATE,
   },
 ];
 
 async function main(): Promise<void> {
-  const passwordHash = await bcrypt.hash(SEED_PASSWORD, 10);
+  const passwordHash = await bcrypt.hash(SEED_PASSWORD, 12);
 
   for (const user of users) {
     await prisma.user.upsert({
@@ -58,10 +58,10 @@ async function main(): Promise<void> {
     await prisma.publishedEvent.create({
       data: {
         ticketmasterId: SEED_EVENT_ID,
-        name: 'Noite Elite — Rock na Arena',
+        name: 'Abertura LugarCerto — Noite no Galpão',
         startDate: '2026-09-18',
         startTime: '21:00:00',
-        venueName: 'Arena Elite',
+        venueName: 'Galpão LugarCerto',
         venueCity: 'São Paulo',
         venueStateCode: 'SP',
         currency: 'BRL',

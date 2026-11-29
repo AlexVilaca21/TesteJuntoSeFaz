@@ -55,12 +55,12 @@ function buildTicket(overrides: Record<string, unknown> = {}) {
     user: { name: 'Cliente Ana' },
     reservation: {
       event: {
-        ticketmasterId: 'seed-noite-elite',
-        name: 'Noite Elite — Rock na Arena',
+        ticketmasterId: 'seed-abertura-lugarcerto',
+        name: 'Abertura LugarCerto — Noite no Galpão',
         imageUrl: null,
         startDate: '2026-09-18',
         startTime: '21:00:00',
-        venueName: 'Arena Elite',
+        venueName: 'Galpão LugarCerto',
         venueCity: 'São Paulo',
         venueStateCode: 'SP',
       },
@@ -84,8 +84,8 @@ describe('TicketsService', () => {
         status: 'VALID',
         holderName: 'Cliente Ana',
         event: expect.objectContaining({
-          id: 'seed-noite-elite',
-          name: 'Noite Elite — Rock na Arena',
+          id: 'seed-abertura-lugarcerto',
+          name: 'Abertura LugarCerto — Noite no Galpão',
           startDate: '2026-09-18',
           venueCity: 'São Paulo',
         }),
@@ -193,7 +193,7 @@ describe('TicketsService', () => {
 
       const result = await ticketsService.validate({
         qrPayload,
-        eventId: 'seed-noite-elite',
+        eventId: 'seed-abertura-lugarcerto',
       });
 
       expect(result.result).toBe('VALID');

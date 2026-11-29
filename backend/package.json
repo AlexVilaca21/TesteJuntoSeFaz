@@ -1,8 +1,8 @@
 {
-  "name": "testejuntosefaz-backend",
+  "name": "lugarcerto-backend",
   "version": "0.0.1",
   "packageManager": "yarn@1.22.22",
-  "description": "Backend — desafio Juntos Se Faz (Express + TypeScript)",
+  "description": "LugarCerto — API de eventos e ingressos (Express + TypeScript)",
   "private": true,
   "license": "UNLICENSED",
   "scripts": {

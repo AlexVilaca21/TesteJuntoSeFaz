@@ -1,12 +1,12 @@
-# TesteJuntoSeFaz
+# LugarCerto
 
-Plataforma full stack de eventos e ingressos com cobrança via gateway **Juntos Se Faz** (sandbox).
+Plataforma de eventos e ingressos: o lugar certo, na hora certa, com pagamento via gateway **Juntos Se Faz** (sandbox).
 
-O organizador publica o cartaz (Ticketmaster ou evento próprio), o cliente escolhe assentos, inicia o pagamento e recebe QR. A portaria valida o código uma vez.
+O organizador monta o cartaz (Ticketmaster ou evento próprio), o cliente escolhe o assento, paga e recebe o QR. Na entrada, a portaria valida uma vez.
 
 ## Objetivo
 
-Atender ao desafio técnico Full Stack Júnior: API + interface, integração com gateway em ambiente de testes, persistência, validação, autenticação JWT e documentação clara do que é real e do que é simulado.
+Desafio técnico Full Stack Júnior: API + interface, integração com gateway em ambiente de testes, persistência, validação, autenticação JWT e documentação clara do que é real e do que é simulado.
 
 ## Gateway escolhido
 
@@ -25,24 +25,31 @@ Atender ao desafio técnico Full Stack Júnior: API + interface, integração co
 
 ### O que é mock / simplificação deliberada (sandbox)
 
-O sandbox da Juntos Se Faz **não persiste** cobranças do lado deles e **não move valor real**. Não há captura de cartão, boleto bancário operacional nem hold/pré-autorização de saldo.
+O sandbox da Juntos Se Faz **não persiste** cobranças do lado deles e **não move valor real**. Não há captura de cartão, boleto operacional nem hold/pré-autorização de saldo.
 
-No checkout, o status pode ser **forçado na criação** (`pending` | `approved` | `declined` | `failed`), conforme a própria documentação do sandbox. Isso substitui um fluxo completo de “aguardar PIX pago / webhook / captura”.
+No checkout, o status pode ser **forçado na criação** (`pending` | `approved` | `declined` | `failed`), conforme a documentação do sandbox. Isso substitui um fluxo completo de “aguardar PIX pago / webhook / captura”.
 
-| No app hoje | Em integração de produção tipicamente |
+| No LugarCerto hoje | Em produção tipicamente |
 | --- | --- |
 | `status: "approved"` / `"declined"` no body (sandbox) | Cliente paga de verdade; status vem do gateway/webhook |
 | Pix retorna `pix_code` simulado (não pagável) | QR Pix real com expiração e confirmação |
 | Sem hold de valor / captura parcial | Autorização + captura / cancelamento |
 | Sem webhook obrigatório | Webhook ou polling confiável do status |
 
-**Resumo:** a API do gateway é chamada de verdade no staging; o **comportamento financeiro** (aprovar/recusar) é o modelo reduzido e simulado do sandbox, e isso está documentado de propósito.
+**Resumo:** a API do gateway é chamada de verdade no staging; o **comportamento financeiro** (aprovar/recusar) é o modelo reduzido do sandbox, e isso está documentado de propósito.
 
 ## Tecnologias
 
 - **Backend:** Node.js, Express, TypeScript, Prisma, PostgreSQL
 - **Auth:** JWT Bearer, bcrypt, papéis (`CLIENT`, `ORGANIZER`, `GATE`)
 - **Extras:** Ticketmaster Discovery, QR HMAC, SSE do mapa de assentos, Helmet, rate limit
+
+## Banco de dados
+
+PostgreSQL dedicado ao LugarCerto
+- banco / usuário / senha locais: `lugarcerto`
+- container Docker: `lugarcerto-postgres`
+- volume: `lugarcerto_postgres_data`
 
 ## Como rodar (backend)
 
@@ -68,7 +75,7 @@ Veja `backend/.env.example`. Principais:
 
 | Variável | Uso |
 | --- | --- |
-| `DATABASE_URL` | PostgreSQL |
+| `DATABASE_URL` | PostgreSQL do LugarCerto |
 | `JWT_SECRET` / `JWT_EXPIRES_IN` | Sessão |
 | `TICKET_QR_SECRET` | Assinatura HMAC do QR |
 | `JUNTOS_SE_FAZ_API_URL` | Base do gateway (padrão staging) |
@@ -89,7 +96,7 @@ Authorization: Bearer <token>
 Content-Type: application/json
 
 {
-  "eventId": "seed-noite-elite",
+  "eventId": "seed-abertura-lugarcerto",
   "seatIds": ["<uuid>", "..."],
   "method": "pix",
   "status": "approved"
@@ -113,9 +120,11 @@ Senha: `senha123`
 
 | Papel | E-mail |
 | --- | --- |
-| Organizador | `organizador@elite.dev` |
-| Cliente | `cliente@elite.dev` |
-| Portaria | `portaria@elite.dev` |
+| Organizador | `organizador@lugarcerto.dev` |
+| Cliente | `cliente@lugarcerto.dev` |
+| Portaria | `portaria@lugarcerto.dev` |
+
+Evento seed: **Abertura LugarCerto — Noite no Galpão**.
 
 ## Testes
 
@@ -129,7 +138,7 @@ Cobertura focada em utilitários e fluxos críticos de ingresso (compartilhament
 
 Ferramenta: **Cursor** (agente no editor), como apoio para estruturar módulos Express, integração com a documentação do gateway, testes e este README.
 
-O código foi revisado, alinhado às regras do desafio (sandbox, JWT, persistência) e validado com `yarn build` / `yarn test`. Decisões de produto (mapa de assentos, papéis, DTO público sem QR, pagamento via sandbox) foram definidas e conferidas manualmente.
+O código foi revisado, alinhado às regras do desafio (sandbox, JWT, persistência) e validado com `yarn build` / `yarn test`. Decisões de produto (mapa de assentos, papéis, DTO público sem QR, pagamento via sandbox, marca LugarCerto) foram definidas e conferidas manualmente.
 
 ## Estrutura
 
