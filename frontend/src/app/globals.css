@@ -3,14 +3,15 @@
 @tailwind utilities;
 
 :root {
-  --canvas: #f3f1ec;
-  --ink: #14202b;
-  --muted: #5d6b78;
-  --mist: #e4e9ee;
-  --line: #c9d2db;
-  --ember: #ff6a3d;
-  --teal: #0f766e;
+  --canvas: #eef2f5;
+  --ink: #101820;
+  --muted: #3a4654;
+  --mist: #e0e7ee;
+  --line: #b8c3cf;
+  --ember: #e85a2d;
+  --teal: #0b5f58;
   --danger: #b42318;
+  --surface: #ffffff;
   --background: var(--canvas);
   --foreground: var(--ink);
 }
@@ -30,12 +31,17 @@ body {
   font-family: var(--font-display), var(--font-body), system-ui, sans-serif;
 }
 
+.font-price {
+  font-family: var(--font-price), var(--font-body), system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
 .auth-atmosphere {
   background:
-    radial-gradient(ellipse 80% 55% at 12% 18%, rgba(255, 106, 61, 0.22), transparent 58%),
-    radial-gradient(ellipse 70% 50% at 88% 12%, rgba(15, 118, 110, 0.18), transparent 55%),
-    radial-gradient(ellipse 60% 45% at 70% 88%, rgba(20, 32, 43, 0.08), transparent 60%),
-    linear-gradient(160deg, #f7f4ee 0%, #e8eef2 48%, #dde7ea 100%);
+    radial-gradient(ellipse 80% 55% at 12% 18%, rgba(255, 106, 61, 0.2), transparent 58%),
+    radial-gradient(ellipse 70% 50% at 88% 12%, rgba(15, 118, 110, 0.16), transparent 55%),
+    radial-gradient(ellipse 60% 45% at 70% 88%, rgba(20, 32, 43, 0.07), transparent 60%),
+    linear-gradient(165deg, #f4f7fa 0%, #e7eef3 42%, #dde8e6 100%);
 }
 
 .auth-grid {

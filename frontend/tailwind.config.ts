@@ -19,6 +19,7 @@ export default {
         ember: 'var(--ember)',
         teal: 'var(--teal)',
         danger: 'var(--danger)',
+        surface: 'var(--surface)',
       },
       fontFamily: {
         sans: ['var(--font-body)', 'system-ui', 'sans-serif'],

@@ -71,3 +71,25 @@ paymentsRouter.post(
     );
   }),
 );
+
+/** Sandbox: simula o callback webhook do gateway para este pagamento. */
+paymentsRouter.post(
+  '/:id/simulate-webhook',
+  authenticate,
+  requireClient,
+  asyncHandler(async (req, res) => {
+    const status = String(req.body?.status ?? 'approved') as
+      | 'approved'
+      | 'declined'
+      | 'failed'
+      | 'pending';
+
+    res.json(
+      await paymentsService.simulateWebhook(
+        req.user!.id,
+        String(req.params.id),
+        status,
+      ),
+    );
+  }),
+);

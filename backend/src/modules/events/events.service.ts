@@ -10,6 +10,7 @@ import { mapEventSummary, mapPage } from 'shared/utils/ticketmaster.mapper';
 import {
   EventDetailDto,
   EventImagesDto,
+  EventSummaryDto,
   EventsSearchResponseDto,
 } from './dto/event.dto';
 import {
@@ -41,7 +42,7 @@ class EventsService {
       published.map((item) => [item.ticketmasterId, item]),
     );
 
-    const events = remoteEvents.map((event) => {
+    const events: EventSummaryDto[] = remoteEvents.map((event) => {
       const summary = mapEventSummary(event);
       const local = publishedById.get(event.id);
       const fallback = local

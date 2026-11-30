@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Manrope, Syne } from 'next/font/google';
+import { IBM_Plex_Sans, Manrope, Syne } from 'next/font/google';
 import './globals.css';
 
 const body = Manrope({
@@ -11,6 +11,13 @@ const body = Manrope({
 const display = Syne({
   variable: '--font-display',
   subsets: ['latin'],
+  display: 'swap',
+});
+
+const price = IBM_Plex_Sans({
+  variable: '--font-price',
+  subsets: ['latin'],
+  weight: ['500', '600', '700'],
   display: 'swap',
 });
 
@@ -30,7 +37,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="pt-BR">
-      <body className={`${body.variable} ${display.variable} antialiased`}>
+      <body
+        className={`${body.variable} ${display.variable} ${price.variable} antialiased`}
+      >
         {children}
       </body>
     </html>

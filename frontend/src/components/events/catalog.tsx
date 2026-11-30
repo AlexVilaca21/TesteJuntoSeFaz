@@ -3,22 +3,20 @@
 import { useEffect, useState } from 'react';
 import { EventGrid } from '@/components/events/event-grid';
 import { Alert } from '@/components/ui/alert';
-import { Input } from '@/components/ui/input';
+import { SearchField } from '@/components/ui/search-field';
+import { Spinner } from '@/components/ui/spinner';
 import { searchEvents } from '@/lib/api/events';
 import { ApiError } from '@/lib/api/client';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import type { EventSummary } from '@/types/event';
 
 export function Catalog() {
   const [events, setEvents] = useState<EventSummary[]>([]);
   const [keyword, setKeyword] = useState('');
-  const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setQuery(keyword.trim()), 350);
-    return () => window.clearTimeout(timer);
-  }, [keyword]);
+  const [openingId, setOpeningId] = useState<string | null>(null);
+  const debouncedKeyword = useDebouncedValue(keyword.trim(), 450);
 
   useEffect(() => {
     let cancelled = false;
@@ -29,7 +27,7 @@ export function Catalog() {
 
       try {
         const response = await searchEvents({
-          keyword: query || undefined,
+          keyword: debouncedKeyword || undefined,
           size: 24,
           page: 0,
         });
@@ -53,27 +51,29 @@ export function Catalog() {
     return () => {
       cancelled = true;
     };
-  }, [query]);
+  }, [debouncedKeyword]);
 
   return (
     <div className="space-y-8">
-      <div className="mx-auto max-w-xl">
+      <div className="mx-auto max-w-2xl">
         <label htmlFor="catalog-search" className="sr-only">
           Buscar eventos
         </label>
-        <Input
+        <SearchField
           id="catalog-search"
           value={keyword}
-          onChange={(event) => setKeyword(event.target.value)}
+          onChange={setKeyword}
+          loading={loading}
           placeholder="Buscar por nome, cidade ou atração"
-          className="h-12 bg-canvas/90"
         />
       </div>
 
       {error ? <Alert variant="error">{error}</Alert> : null}
 
-      {loading ? (
-        <p className="text-center text-muted">Carregando eventos…</p>
+      {loading && events.length === 0 ? (
+        <div className="flex justify-center py-10">
+          <Spinner label="Carregando eventos…" />
+        </div>
       ) : null}
 
       {!loading && !error && events.length === 0 ? (
@@ -82,7 +82,15 @@ export function Catalog() {
         </Alert>
       ) : null}
 
-      {!loading && events.length > 0 ? <EventGrid events={events} /> : null}
+      {events.length > 0 ? (
+        <div className={loading ? 'opacity-60 transition' : 'transition'}>
+          <EventGrid
+            events={events}
+            openingId={openingId}
+            onOpenEvent={setOpeningId}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

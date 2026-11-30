@@ -65,3 +65,51 @@ export async function apiRequest<T>(
 
   return payload as T;
 }
+
+type FormRequestOptions = {
+  method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  body: FormData;
+  token?: string | null;
+};
+
+/** Multipart/form-data — não define Content-Type (boundary automático). */
+export async function apiFormRequest<T>(
+  path: string,
+  options: FormRequestOptions,
+): Promise<T> {
+  const headers: HeadersInit = {
+    Accept: 'application/json',
+  };
+
+  if (options.token) {
+    headers.Authorization = `Bearer ${options.token}`;
+  }
+
+  const response = await fetch(`${API_URL}${path}`, {
+    method: options.method ?? 'POST',
+    headers,
+    body: options.body,
+  });
+
+  const payload = (await response.json().catch(() => null)) as
+    | T
+    | ApiErrorBody
+    | null;
+
+  if (!response.ok) {
+    const errorBody: ApiErrorBody = {
+      statusCode: response.status,
+      code:
+        payload && typeof payload === 'object' && 'code' in payload
+          ? String(payload.code)
+          : 'ERROR',
+      message:
+        payload && typeof payload === 'object' && 'message' in payload
+          ? String(payload.message)
+          : 'Não foi possível concluir a solicitação.',
+    };
+    throw new ApiError(errorBody);
+  }
+
+  return payload as T;
+}

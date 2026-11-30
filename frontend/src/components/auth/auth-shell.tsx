@@ -43,7 +43,7 @@ export function AuthShell({
           className="-mt-10 mb-8 flex w-full flex-col items-center sm:-mt-14 sm:mb-10"
         >
           <Logo size="hero" />
-          <p className="mt-5 max-w-xl text-xl leading-relaxed text-muted sm:text-2xl">
+          <p className="mt-5 max-w-xl text-xl font-medium leading-relaxed text-ink/80 sm:text-2xl">
             O lugar certo, na hora certa — eventos, assentos e ingresso com QR.
           </p>
         </motion.div>
@@ -64,7 +64,7 @@ export function AuthShell({
           <h1 className="mt-3 font-display text-4xl font-bold tracking-tight text-ink sm:text-5xl">
             {title}
           </h1>
-          <p className="mt-3 text-lg leading-relaxed text-muted">
+          <p className="mt-3 text-lg font-medium leading-relaxed text-ink/80">
             {description}
           </p>
           <div className="mt-8">{children}</div>

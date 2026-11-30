@@ -12,6 +12,7 @@ import { suggestRouter } from './suggest.routes';
 import { ticketsRouter } from './tickets.routes';
 import { usersRouter } from './users.routes';
 import { venuesRouter } from './venues.routes';
+import { webhooksRouter } from './webhooks.routes';
 
 export const apiRouter = Router();
 
@@ -28,3 +29,4 @@ apiRouter.use('/gate', gateRouter);
 apiRouter.use('/organizer', organizerRouter);
 apiRouter.use('/payments', paymentsRouter);
 apiRouter.use('/reservations', reservationsRouter);
+apiRouter.use('/webhooks', webhooksRouter);

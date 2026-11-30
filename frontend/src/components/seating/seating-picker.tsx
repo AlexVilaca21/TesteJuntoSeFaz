@@ -147,7 +147,7 @@ export function SeatingPicker({ eventId }: SeatingPickerProps) {
           <h1 className="mt-2 font-display text-3xl font-bold text-ink">
             {seating.event.name}
           </h1>
-          <p className="mt-2 text-muted">
+          <p className="mt-2 font-medium text-ink/80">
             {seating.availableCount} livres · até {MAX_SEATS} por compra
           </p>
         </div>
@@ -159,16 +159,16 @@ export function SeatingPicker({ eventId }: SeatingPickerProps) {
       </section>
 
       <aside className="h-fit rounded-xl border border-line bg-mist/50 p-5 sm:p-6">
-        <p className="text-sm font-semibold uppercase tracking-[0.14em] text-muted">
+        <p className="text-sm font-bold uppercase tracking-[0.14em] text-ink/70">
           Resumo
         </p>
-        <p className="mt-3 text-lg text-ink">
+        <p className="mt-3 text-lg font-semibold text-ink">
           {selectedIds.length} assento{selectedIds.length === 1 ? '' : 's'}
         </p>
-        <p className="mt-1 text-sm text-muted">
+        <p className="mt-1 font-price text-sm font-medium text-ink/80">
           {formatMoney(seating.event.unitPrice, seating.event.currency)} cada
         </p>
-        <p className="mt-4 font-display text-3xl font-bold text-ink">
+        <p className="mt-4 font-price text-3xl font-bold tracking-tight text-ink">
           {formatMoney(total, seating.event.currency)}
         </p>
 

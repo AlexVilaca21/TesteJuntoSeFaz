@@ -12,6 +12,7 @@ import {
   PaymentMethodDto,
 } from './dto/create-payment.dto';
 import { PaymentResponseDto } from './dto/payment-response.dto';
+import { WebhookPaymentDto } from './dto/webhook-payment.dto';
 
 function mapGatewayStatus(status: string): PaymentStatus {
   switch (status.toLowerCase()) {
@@ -289,6 +290,79 @@ class PaymentsService {
       ...gatewayPayment,
       status: gatewayPayment.status || 'declined',
     });
+  }
+
+  /**
+   * Recebe notificação estilo webhook do gateway e sincroniza o pagamento local.
+   * Identifica por `id` (gatewayPaymentId) ou `reference`.
+   */
+  async handleWebhook(dto: WebhookPaymentDto): Promise<PaymentResponseDto> {
+    if (!dto.id && !dto.reference) {
+      throw new AppError(
+        400,
+        'Informe id (gatewayPaymentId) ou reference no webhook',
+      );
+    }
+
+    const payment = await this.findPaymentForWebhook(dto);
+
+    return this.applyGatewayResult(payment, {
+      id: dto.id ?? payment.gatewayPaymentId,
+      status: dto.status,
+      method: dto.method ?? payment.method,
+      reference: dto.reference ?? payment.reference,
+      pix_code: dto.pix_code ?? payment.pixCode ?? undefined,
+      environment: dto.environment ?? payment.environment ?? 'staging',
+      simulated: dto.simulated ?? true,
+    });
+  }
+
+  /**
+   * Atalho de sandbox: o cliente autenticado simula o webhook do gateway
+   * (já que o staging da Juntos Se Faz não dispara callback real).
+   */
+  async simulateWebhook(
+    userId: string,
+    paymentId: string,
+    status: 'approved' | 'declined' | 'failed' | 'pending' = 'approved',
+  ): Promise<PaymentResponseDto> {
+    const payment = await this.findOwnedPayment(userId, paymentId);
+
+    return this.handleWebhook({
+      id: payment.gatewayPaymentId,
+      reference: payment.reference,
+      status,
+      method: payment.method,
+      pix_code: payment.pixCode ?? undefined,
+      environment: payment.environment ?? 'staging',
+      simulated: true,
+    });
+  }
+
+  private async findPaymentForWebhook(dto: WebhookPaymentDto) {
+    const payment = await prisma.payment.findFirst({
+      where: {
+        OR: [
+          ...(dto.id ? [{ gatewayPaymentId: dto.id }] : []),
+          ...(dto.reference ? [{ reference: dto.reference }] : []),
+        ],
+      },
+      include: {
+        reservation: {
+          include: {
+            event: true,
+            seats: { orderBy: [{ row: 'asc' }, { number: 'asc' }] },
+            tickets: true,
+          },
+        },
+      },
+    });
+
+    if (!payment) {
+      throw new AppError(404, 'Pagamento do webhook não encontrado');
+    }
+
+    return payment;
   }
 
   private async findOwnedPayment(userId: string, paymentId: string) {

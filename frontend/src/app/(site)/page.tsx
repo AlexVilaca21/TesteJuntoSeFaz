@@ -16,7 +16,7 @@ export default function HomePage() {
         <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-ink sm:text-5xl">
           Encontre o lugar certo
         </h1>
-        <p className="mt-3 text-lg text-muted">
+        <p className="mt-3 text-lg font-medium text-ink/80">
           Explore os eventos, veja os detalhes e escolha seu assento.
         </p>
       </div>

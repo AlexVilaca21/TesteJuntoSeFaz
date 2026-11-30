@@ -4,6 +4,7 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import { env } from 'config/env';
+import { setupSwagger } from 'docs/swagger';
 import { errorHandler } from 'middlewares/error-handler';
 import { apiRateLimiter } from 'middlewares/rate-limit';
 import { AppError } from 'shared/http/app-error';
@@ -33,6 +34,14 @@ export function createApp(): express.Application {
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' },
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          scriptSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:', 'validator.swagger.io'],
+        },
+      },
     }),
   );
 
@@ -44,11 +53,13 @@ export function createApp(): express.Application {
         callback(null, !origin || isAllowedOrigin(origin));
       },
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Webhook-Secret'],
     }),
   );
 
   app.use('/uploads', express.static(join(process.cwd(), 'uploads')));
+
+  setupSwagger(app);
 
   app.use('/api', apiRateLimiter, apiRouter);
 

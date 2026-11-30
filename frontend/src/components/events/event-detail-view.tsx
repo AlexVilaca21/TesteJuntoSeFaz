@@ -73,7 +73,7 @@ export function EventDetailView({ eventId }: EventDetailViewProps) {
     event.description || event.info || event.pleaseNote || 'Sem descrição detalhada.';
 
   return (
-    <article className="overflow-hidden rounded-xl border border-line/80 bg-canvas/75 shadow-[0_20px_60px_-40px_rgba(15,28,36,0.55)]">
+    <article className="overflow-hidden rounded-xl border border-line bg-surface shadow-[0_20px_60px_-40px_rgba(15,28,36,0.55)]">
       <div className="relative aspect-[21/9] min-h-[220px] bg-mist">
         {imageUrl ? (
           <Image
@@ -86,7 +86,7 @@ export function EventDetailView({ eventId }: EventDetailViewProps) {
             unoptimized
           />
         ) : (
-          <div className="flex h-full items-center justify-center font-display text-5xl font-bold text-ink/20">
+          <div className="flex h-full items-center justify-center font-display text-5xl font-bold text-ink/30">
             LugarCerto
           </div>
         )}
@@ -94,13 +94,13 @@ export function EventDetailView({ eventId }: EventDetailViewProps) {
 
       <div className="grid gap-8 p-6 sm:p-8 lg:grid-cols-[1.4fr_0.8fr] lg:p-10">
         <div className="space-y-4">
-          <p className="text-sm font-semibold uppercase tracking-[0.16em] text-ember">
+          <p className="text-sm font-bold uppercase tracking-[0.16em] text-ember">
             {formatEventDate(event.startDate, event.startTime)}
           </p>
           <h1 className="font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">
             {event.name}
           </h1>
-          <p className="text-base text-muted">
+          <p className="text-base font-medium text-ink">
             {formatVenueLabel({
               name: event.venue?.name,
               city: event.venue?.city,
@@ -108,32 +108,32 @@ export function EventDetailView({ eventId }: EventDetailViewProps) {
             })}
           </p>
           {event.classification?.genre ? (
-            <p className="text-sm text-muted">
+            <p className="text-sm font-medium text-ink/80">
               {[event.classification.segment, event.classification.genre]
                 .filter(Boolean)
                 .join(' · ')}
             </p>
           ) : null}
-          <div className="prose-p:leading-relaxed space-y-3 text-base text-ink/90 whitespace-pre-wrap">
+          <div className="space-y-3 text-base leading-relaxed text-ink whitespace-pre-wrap">
             {description}
           </div>
         </div>
 
-        <aside className="h-fit rounded-xl border border-line bg-mist/50 p-5 sm:p-6">
-          <p className="text-sm font-semibold uppercase tracking-[0.14em] text-muted">
+        <aside className="h-fit rounded-xl border border-line bg-mist p-5 sm:p-6">
+          <p className="text-sm font-bold uppercase tracking-[0.14em] text-ink/70">
             Ingresso
           </p>
-          <p className="mt-3 font-display text-3xl font-bold text-ink">
+          <p className="mt-3 font-price text-3xl font-bold tracking-tight text-ink">
             {price
               ? formatMoney(price.min, price.currency)
               : 'Sob consulta'}
           </p>
           {price && price.max !== price.min ? (
-            <p className="mt-1 text-sm text-muted">
+            <p className="mt-1 font-price text-sm font-medium text-ink/80">
               Até {formatMoney(price.max, price.currency)}
             </p>
           ) : null}
-          <p className="mt-4 text-sm leading-relaxed text-muted">
+          <p className="mt-4 text-sm leading-relaxed text-ink/85">
             Escolha seus assentos na próxima etapa e finalize com o gateway
             Juntos Se Faz (sandbox).
           </p>
@@ -142,7 +142,7 @@ export function EventDetailView({ eventId }: EventDetailViewProps) {
           </div>
           <Link
             href="/"
-            className="mt-4 inline-block text-sm font-semibold text-ink underline decoration-ember/50 underline-offset-4"
+            className="mt-4 inline-block text-sm font-semibold text-ink underline decoration-ember underline-offset-4"
           >
             Voltar ao catálogo
           </Link>

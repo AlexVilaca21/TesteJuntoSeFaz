@@ -54,4 +54,9 @@ export const env = {
   get juntosSeFazToken(): string {
     return process.env.JUNTOS_SE_FAZ_TOKEN?.trim() ?? '';
   },
+
+  /** Segredo compartilhado para POST /api/webhooks/juntosefaz */
+  get webhookSecret(): string {
+    return process.env.WEBHOOK_SECRET?.trim() ?? '';
+  },
 };

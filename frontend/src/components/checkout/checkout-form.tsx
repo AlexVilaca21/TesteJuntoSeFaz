@@ -6,7 +6,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
+import { SelectField } from '@/components/ui/select-field';
 import { getEventSeating } from '@/lib/api/events';
+import { simulatePaymentWebhook } from '@/lib/api/payments';
 import { createReservation } from '@/lib/api/reservations';
 import { ApiError } from '@/lib/api/client';
 import {
@@ -37,6 +39,7 @@ export function CheckoutForm({ eventId }: CheckoutFormProps) {
     useState<SandboxPaymentStatus>('approved');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [simulatingWebhook, setSimulatingWebhook] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ReservationResponse | null>(null);
 
@@ -165,9 +168,57 @@ export function CheckoutForm({ eventId }: CheckoutFormProps) {
     return <p className="text-muted">Preparando checkout…</p>;
   }
 
+  async function handleSimulateWebhook(
+    status: SandboxPaymentStatus = 'approved',
+  ) {
+    if (!result?.payment.id) return;
+    const token = getStoredToken();
+    if (!token) return;
+
+    setSimulatingWebhook(true);
+    setError(null);
+
+    try {
+      const payment = await simulatePaymentWebhook(
+        result.payment.id,
+        token,
+        status,
+      );
+      setResult({
+        id: payment.reservationId,
+        status: payment.reservationStatus,
+        eventId: payment.eventId,
+        eventName: payment.eventName,
+        total: payment.amount,
+        currency: payment.currency,
+        seats: payment.seats,
+        tickets: payment.tickets,
+        payment: {
+          id: payment.id,
+          gatewayPaymentId: payment.gatewayPaymentId,
+          status: payment.status,
+          method: payment.method,
+          pixCode: payment.pixCode,
+          reference: payment.reference,
+        },
+        message: payment.message,
+      });
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Falha ao simular o webhook do gateway.',
+      );
+    } finally {
+      setSimulatingWebhook(false);
+    }
+  }
+
   if (result) {
+    const pending = result.payment.status === 'PENDING';
+
     return (
-      <div className="mx-auto max-w-xl space-y-5 rounded-xl border border-line/80 bg-canvas/75 p-6 sm:p-8">
+      <div className="mx-auto max-w-xl space-y-5 rounded-xl border border-line bg-surface p-6 sm:p-8">
         <Alert
           variant={result.payment.status === 'APPROVED' ? 'success' : 'info'}
           title={result.message}
@@ -176,33 +227,64 @@ export function CheckoutForm({ eventId }: CheckoutFormProps) {
           {result.payment.method}.
         </Alert>
 
+        {pending ? (
+          <Alert variant="info" title="Aguardando webhook">
+            Em produção o gateway avisaria em{' '}
+            <code className="text-xs">POST /api/webhooks/juntosefaz</code>. No
+            sandbox, simule a notificação abaixo.
+          </Alert>
+        ) : null}
+
+        {error ? <Alert variant="error">{error}</Alert> : null}
+
         <div className="space-y-2 text-base text-ink">
           <p>
             <span className="font-semibold">Evento:</span> {result.eventName}
           </p>
           <p>
             <span className="font-semibold">Total:</span>{' '}
-            {formatMoney(result.total, result.currency)}
+            <span className="font-price font-semibold">
+              {formatMoney(result.total, result.currency)}
+            </span>
           </p>
           <p>
             <span className="font-semibold">Assentos:</span>{' '}
             {result.seats.map((seat) => `${seat.row}${seat.number}`).join(', ')}
           </p>
           {result.payment.pixCode ? (
-            <p className="break-all rounded-md bg-mist/70 p-3 text-sm">
+            <p className="break-all rounded-md bg-mist p-3 text-sm font-medium text-ink">
               <span className="font-semibold">PIX (sandbox):</span>{' '}
               {result.payment.pixCode}
             </p>
           ) : null}
           {result.tickets.length ? (
-            <p className="text-sm text-muted">
+            <p className="text-sm font-medium text-ink/80">
               {result.tickets.length} ingresso(s) gerado(s).
             </p>
           ) : null}
         </div>
 
         <div className="flex flex-wrap gap-3">
-          <Button asChild>
+          {pending ? (
+            <>
+              <Button
+                type="button"
+                loading={simulatingWebhook}
+                onClick={() => void handleSimulateWebhook('approved')}
+              >
+                Simular webhook (aprovar)
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                loading={simulatingWebhook}
+                onClick={() => void handleSimulateWebhook('declined')}
+              >
+                Simular recusa
+              </Button>
+            </>
+          ) : null}
+          <Button asChild variant={pending ? 'ghost' : 'primary'}>
             <Link href="/">Voltar ao catálogo</Link>
           </Button>
           <Button asChild variant="secondary">
@@ -242,7 +324,7 @@ export function CheckoutForm({ eventId }: CheckoutFormProps) {
           <h1 className="mt-2 font-display text-3xl font-bold text-ink">
             {seating?.event.name ?? 'Checkout'}
           </h1>
-          <p className="mt-2 text-muted">
+          <p className="mt-2 font-medium text-ink/80">
             Cobrança via gateway Juntos Se Faz em ambiente de staging.
           </p>
         </div>
@@ -250,16 +332,16 @@ export function CheckoutForm({ eventId }: CheckoutFormProps) {
         {error ? <Alert variant="error">{error}</Alert> : null}
 
         <Field label="Método" htmlFor="method">
-          <select
+          <SelectField
             id="method"
             value={method}
-            onChange={(event) => setMethod(event.target.value as PaymentMethod)}
-            className="flex h-12 w-full rounded-md border border-line bg-canvas/80 px-3.5 text-base text-ink shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember/40"
-          >
-            <option value="pix">PIX</option>
-            <option value="card">Cartão</option>
-            <option value="boleto">Boleto</option>
-          </select>
+            onChange={(value) => setMethod(value as PaymentMethod)}
+            options={[
+              { value: 'pix', label: 'PIX' },
+              { value: 'card', label: 'Cartão' },
+              { value: 'boleto', label: 'Boleto' },
+            ]}
+          />
         </Field>
 
         <div className="space-y-3 rounded-xl border border-dashed border-ember/40 bg-ember/5 p-4">
@@ -267,26 +349,29 @@ export function CheckoutForm({ eventId }: CheckoutFormProps) {
             <p className="text-sm font-semibold uppercase tracking-[0.14em] text-ember">
               Simulação do sandbox (demo)
             </p>
-            <p className="mt-2 text-sm leading-relaxed text-muted">
+            <p className="mt-2 text-sm leading-relaxed text-ink/80">
               No staging o gateway não confirma pagamento real. Force o status
               só para validar aprovação, recusa ou pendência — em produção isso
               viria do pagamento/webhook.
             </p>
           </div>
           <Field label="Status forçado" htmlFor="sandboxStatus">
-            <select
+            <SelectField
               id="sandboxStatus"
               value={sandboxStatus}
-              onChange={(event) =>
-                setSandboxStatus(event.target.value as SandboxPaymentStatus)
+              onChange={(value) =>
+                setSandboxStatus(value as SandboxPaymentStatus)
               }
-              className="flex h-12 w-full rounded-md border border-line bg-canvas/80 px-3.5 text-base text-ink shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember/40"
-            >
-              <option value="approved">approved — aprovar e gerar ingresso</option>
-              <option value="pending">pending — aguardando</option>
-              <option value="declined">declined — recusar</option>
-              <option value="failed">failed — falha</option>
-            </select>
+              options={[
+                {
+                  value: 'approved',
+                  label: 'approved — aprovar e gerar ingresso',
+                },
+                { value: 'pending', label: 'pending — aguardando' },
+                { value: 'declined', label: 'declined — recusar' },
+                { value: 'failed', label: 'failed — falha' },
+              ]}
+            />
           </Field>
         </div>
 
@@ -296,19 +381,19 @@ export function CheckoutForm({ eventId }: CheckoutFormProps) {
       </div>
 
       <aside className="h-fit rounded-xl border border-line bg-mist/50 p-5">
-        <p className="text-sm font-semibold uppercase tracking-[0.14em] text-muted">
+        <p className="text-sm font-bold uppercase tracking-[0.14em] text-ink/70">
           Resumo
         </p>
-        <p className="mt-3 text-base text-ink">
+        <p className="mt-3 text-base font-semibold text-ink">
           Assentos: {selectedLabels.join(', ') || '—'}
         </p>
-        <p className="mt-2 text-sm text-muted">
+        <p className="mt-2 font-price text-sm font-medium text-ink/80">
           {seatIds.length} ×{' '}
           {seating
             ? formatMoney(seating.event.unitPrice, seating.event.currency)
             : '—'}
         </p>
-        <p className="mt-4 font-display text-3xl font-bold text-ink">
+        <p className="mt-4 font-price text-3xl font-bold tracking-tight text-ink">
           {seating ? formatMoney(total, seating.event.currency) : '—'}
         </p>
         <Link
