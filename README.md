@@ -104,10 +104,77 @@ yarn dev
 
 App: `http://localhost:3001`
 
-Fluxos na UI:
-- **Cliente** (`/` → evento → assentos → pagamento → `/meus-ingressos`)
-- **Organizador** (`/organizador`) — busca Ticketmaster e publica no cartaz
-- **Portaria** (`/portaria`) — valida código/QR uma vez
+## Fluxo de ponta a ponta
+
+O LugarCerto liga três papéis em sequência: o **organizador** monta o cartaz, o **cliente** compra o assento e a **portaria** valida o QR na entrada.
+
+```mermaid
+flowchart LR
+  org[Organizador] --> cartaz[Evento no cartaz]
+  cartaz --> cliente[Cliente escolhe assentos]
+  cliente --> pay[Pagamento gateway]
+  pay -->|aprovado| tickets[Ingressos + QR]
+  tickets --> gate[Portaria valida 1x]
+```
+
+### 1. Organizador publica o evento
+
+1. Entra com `organizador@lugarcerto.dev` / `senha123` e abre `/organizador`.
+2. Duas formas de colocar no cartaz:
+   - **Criar evento** próprio (nome, data, local, preço, capacidade e banner).
+   - **Buscar no Ticketmaster**, clicar em Publicar e confirmar data/local/preço/capacidade.
+3. Também dá para **editar** ou **remover** (remoção só se ainda não houver vendas).
+4. No backend isso vira um `PublishedEvent` com assentos gerados (`AVAILABLE`). Sem estar no cartaz, o cliente **não compra**.
+
+APIs: `POST /api/organizer/events`, `POST /api/organizer/events/custom`, `PATCH /api/organizer/events/:id`.
+
+### 2. Cliente navega o catálogo e escolhe o lugar
+
+1. Em `/` vê eventos do Ticketmaster + os do cartaz local (seed/custom).
+2. Abre o detalhe (`/eventos/[id]`) e clica em **Comprar ingresso**.
+3. Se não estiver logado, vai para `/login` e volta ao fluxo.
+4. Em `/eventos/[id]/assentos` escolhe até N lugares no mapa (atualizado em tempo real via SSE).
+5. Continua para `/eventos/[id]/pagamento` com os assentos guardados na sessão do navegador.
+
+APIs: `GET /api/events`, `GET /api/events/:id`, `GET /api/events/:id/seating`, `GET /api/events/:id/seating/stream`.
+
+### 3. Pagamento no gateway (sandbox)
+
+1. No checkout escolhe método (`pix` / `card` / `boleto`) e, no sandbox, o **status simulado** (`approved` por padrão, ou `pending` / `declined` / `failed`).
+2. O front chama `POST /api/reservations` (atalho que cria o pagamento).
+3. O backend:
+   - valida assentos livres;
+   - chama o gateway Juntos Se Faz de verdade (`POST /payments`);
+   - grava `Reservation` + `Payment` no Postgres;
+   - se o status já vier `approved`, marca assentos como `SOLD`, emite ingressos com QR HMAC e notifica o mapa via SSE.
+4. Se o status for `pending`:
+   - a tela mostra o pagamento aguardando;
+   - o sandbox **não dispara webhook real**;
+   - o cliente usa **Simular webhook** (`POST /api/payments/:id/simulate-webhook`) — o mesmo handler de `POST /api/webhooks/juntosefaz`.
+5. Com aprovação, o cliente vê QR / código e o total; assentos vendidos somem do mapa para os outros.
+
+### 4. Ingressos, histórico e compartilhamento
+
+1. Em `/meus-ingressos` o cliente vê pagamentos e ingressos com QR.
+2. Pode **copiar o link de compartilhamento** (`/ingresso/[token]`).
+3. A página pública e `GET /api/tickets/shared/:token` mostram só evento, assento e titular — **sem QR, sem código e sem token de entrada**.
+
+### 5. Portaria valida na entrada
+
+1. Entra com `portaria@lugarcerto.dev` / `senha123` e abre `/portaria`.
+2. Escolhe o evento, cola o payload do QR ou digita o código.
+3. `POST /api/gate/validate` (ou `/api/tickets/validate`) marca o ingresso como `USED` **uma vez**.
+4. Segunda leitura retorna `ALREADY_USED`.
+
+### Caminho feliz rápido (seed)
+
+Com API + front + seed rodando:
+
+1. Login como **cliente** → evento **Abertura LugarCerto — Noite no Galpão** → 1–2 assentos → pagar com status `approved`.
+2. Conferir QR em `/meus-ingressos`.
+3. Login como **portaria** → validar o QR → sucesso; validar de novo → já usado.
+
+Swagger interativo: `http://localhost:3000/api/docs`.
 
 ## Variáveis de ambiente
 
@@ -175,37 +242,139 @@ Senha: `senha123`
 
 Evento seed: **Abertura LugarCerto — Noite no Galpão**.
 
-## Testes
+## Decisões do projeto
 
-```bash
-# Backend (Jest + mocks)
-cd backend && yarn test
+Tudo abaixo foi escolhido de propósito para o desafio: produto claro, sandbox honesto.
 
-# Frontend (Vitest + mocks)
-cd frontend && yarn test
+### Ideia e regras de negócio
+
+- **Marca LugarCerto** — plataforma de eventos/ingressos (“o lugar certo, na hora certa”), não um CRUD genérico de pagamento.
+- **Três papéis JWT:** `CLIENT` (compra), `ORGANIZER` (cartaz), `GATE` (entrada). Cadastro público só cria `CLIENT`; organizador e portaria vêm do seed.
+- **Cartaz local obrigatório para comprar** — o catálogo pode mostrar Ticketmaster, mas a venda só existe depois que o evento está publicado (assentos no Postgres). Eventos TM podem ser materializados no cartaz na hora da compra quando fizer sentido.
+- **Mapa de assentos** — capacidade entre 12 e 144; assentos `AVAILABLE` / `SOLD`; atualização ao vivo com **SSE**.
+- **Ingresso com QR HMAC** — código assinado com `TICKET_QR_SECRET`; validação única na portaria (`VALID` → `USED`).
+- **Compartilhamento seguro** — link público sem QR, sem código e sem `shareToken` no payload (só exibição).
+- **Sandbox explícito** — status forçado no checkout + `simulate-webhook`, porque o staging da Juntos Se Faz não dispara callback real nem move dinheiro.
+
+### Fluxo de compra (UX)
+
+Decisão: **não** juntar detalhe + mapa + pagamento na mesma tela. Fluxo em etapas:
+
+1. Catálogo → 2. Detalhe → 3. Assentos → 4. Pagamento → 5. Meus ingressos → 6. Portaria
+
+Motivo: cada tela tem um job só (escolher evento, escolher lugar, pagar, usar QR).
+
+### Layout e identidade visual (front)
+
+- **Tipografia:** Syne (`font-display`) para marca/títulos; Manrope para texto; **IBM Plex Sans** (`font-price`) só para valores em R$ (números mais legíveis que a display).
+- **Cores CSS vars:** canvas claro, tinta escura, accent `ember` (laranja), `teal` de apoio — evita o “tema roxo genérico” de UI gerada.
+- **Atmosfera** no auth/site (gradientes + grid suave), não fundo chapado.
+- **Sem cards no hero do catálogo** — lista/grade de eventos como conteúdo principal; cards só onde a interação pede (ex.: item clicável do catálogo).
+- **Contraste** reforçado em textos secundários e bordas (`ink/70`, `line`) para leitura.
+- **Selects e inputs** estilizados (`SelectField`, `DateTimeInput` próprio, `FilePicker` com clipe laranja) no lugar dos controles nativos feios do browser.
+- **Resumo de assentos/pagamento** em painel lateral no desktop; empilha no mobile.
+
+### Debounce, loader e feedback
+
+- **Debounce 450ms** na busca do catálogo e do organizador (`useDebouncedValue`) — evita spam na Ticketmaster a cada tecla.
+- **Loader no clique do evento** (`opening` no `EventCard`) — trava multi-clique e mostra “Abrindo…” enquanto navega.
+- **Botões com `loading`** em submit (login, pagar, publicar, validar, simular webhook).
+- **Rascunho do organizador** no `sessionStorage` — ao atualizar a página, o formulário volta; só o arquivo de banner precisa ser anexado de novo.
+- **Assentos selecionados** também em `sessionStorage` entre mapa e checkout.
+
+### Tecnologias
+
+| Camada | Escolha | Por quê |
+| --- | --- | --- |
+| API | Express 5 + TypeScript | leve, explícito, fácil de auditar |
+| ORM / DB | Prisma + PostgreSQL (Docker) | schema versionado, seed, tipos |
+| Auth | JWT + bcrypt + papéis | requisito diferencial + rotas protegidas |
+| Validação | class-validator / class-transformer | DTOs por rota |
+| Gateway | Juntos Se Faz (sandbox) | integração real HTTP + comportamento financeiro simulado |
+| Catálogo | Ticketmaster Discovery | conteúdo real de eventos + cartaz local |
+| Front | Next.js App Router + Tailwind | SSR/SPA híbrido, DX boa |
+| Forms | React Hook Form + Zod | login/cadastro tipados |
+| Docs API | Swagger UI em `/api/docs` | diferencial de documentação |
+| Testes back | Jest + mocks | serviços/middlewares sem DB real |
+| Testes front | Vitest + Testing Library + mocks | libs e contrato do fluxo |
+
+### Estrutura do backend
+
+Organização por **domínio** (`src/modules/*`), não por tipo técnico solto:
+
+```
+backend/src/
+  config/          env tipado
+  middlewares/     auth, validate, rate-limit, webhook-auth, errors
+  modules/
+    auth/          login, register, JWT
+    users/         perfil
+    events/        catálogo, seating, SSE
+    payments/      create, refresh, approve/decline, webhook, simulate
+    reservations/  atalho de checkout usado pelo front
+    tickets/       QR, share público, cancel, validate
+    organizer/     cartaz TM + custom + edit + banner
+    gate/          lista eventos + validate
+    service/       Ticketmaster + Juntos Se Faz (HTTP)
+    prisma/        client + retry de conexão
+  routes/          montagem HTTP
+  docs/            OpenAPI + Swagger
+  shared/          erros, utils (seat-layout, catalog-price…)
 ```
 
-**Backend:** auth/JWT, webhook secret, QR HMAC, pagamento (create/webhook/simulate), organizador (list/publish/unpublish), ingressos (share sem QR + validação).
+Rotas sob `/api`; uploads de banner em `/uploads`; Swagger fora do rate-limit agressivo da UI de docs.
 
-**Frontend:** schemas de auth, session/assentos, draft do organizador, cliente HTTP, formatadores, contrato dos mocks do fluxo e página pública de compartilhamento (sem QR).
+### Estrutura do frontend
+
+```
+frontend/src/
+  app/(auth)/      login, cadastro
+  app/(site)/      home, evento, assentos, pagamento,
+                   meus-ingressos, organizador, portaria, ingresso/[token]
+  components/      UI + fluxos (catalog, seating, checkout, organizer, gate…)
+  hooks/           useDebouncedValue
+  lib/api/         cliente tipado por domínio
+  lib/auth/        storage JWT, schemas Zod, session/assentos
+  lib/organizer/   draft-cache
+  test/mocks/      dados mockados do fluxo feliz
+  types/           contratos TS alinhados à API
+```
+
+### Testes unitários
+
+```bash
+cd backend && yarn test    # Jest
+cd frontend && yarn test   # Vitest
+```
+
+**Backend (Jest + mocks de Prisma/gateway):**
+
+| Área | O que cobre |
+| --- | --- |
+| Auth | login falha/sucesso, register, JWT |
+| Middlewares | Bearer obrigatório, papel 403, webhook secret |
+| QR | sign/verify, rejeita payload adulterado |
+| Payments | create aprovado, webhook approve/decline, simulate dono |
+| Organizer | listar, publicar, unpublish com/sem vendas |
+| Tickets | share público sem QR, validate, already used |
+| Utils | seat-layout, catalog-price, concurrency, connect-retry |
+
+**Frontend (Vitest + mocks):**
+
+| Área | O que cobre |
+| --- | --- |
+| Schemas Zod | login/cadastro |
+| Session | assentos no storage, next seguro (anti open-redirect) |
+| Draft organizador | persist/restore |
+| API client | Bearer + `ApiError` |
+| Format | dinheiro, venue, media URL |
+| Shared ticket UI | dados públicos, sem QR |
+| `flow.mocks` | contrato do caminho feliz (auth → pay → share → gate) |
 
 ## Uso de inteligência artificial
 
-Ferramenta: **Cursor** (agente no editor), como apoio para estruturar módulos Express e Next.js, testes e este README.
+Ferramenta: **Cursor** (agente no editor).
 
-O código foi revisado, alinhado às regras do desafio (sandbox, JWT, persistência, front) e validado com `yarn build` / `yarn test`. Decisões de produto (mapa de assentos, papéis, DTO público sem QR, pagamento via sandbox, marca LugarCerto) foram definidas e conferidas manualmente.
+Usada para: acelerar a escrita e o refino do código (tipagem e revisão de fluxos), integração com a doc do gateway, mapa/SSE, webhook, Swagger, testes e README.
 
-## Estrutura
-
-```
-backend/                 API Express + Prisma + Postgres
-  src/modules/           domínio (auth, events, payments, tickets, organizer, gate…)
-  src/routes/            HTTP
-  src/docs/              OpenAPI + Swagger UI (/api/docs)
-  prisma/                schema, migrations, seed
-frontend/                Next.js App Router
-  src/app/(site)/        catálogo, evento, assentos, pagamento, ingressos, organizador, portaria
-  src/app/(auth)/        login e cadastro
-  src/components/        UI e fluxos
-  src/lib/api/           cliente HTTP tipado
-```
+**Não** usada como “código cego”: decisões de produto (etapas do fluxo, papéis, DTO público sem QR, status de sandbox visível, tipografia de preço, debounce/loader) foram definidas e revisadas manualmente. Validação com `yarn test` (back/front), tipagem e uso local da API/Swagger.
