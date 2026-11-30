@@ -1,0 +1,47 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --canvas: #f3f1ec;
+  --ink: #14202b;
+  --muted: #5d6b78;
+  --mist: #e4e9ee;
+  --line: #c9d2db;
+  --ember: #ff6a3d;
+  --teal: #0f766e;
+  --danger: #b42318;
+  --background: var(--canvas);
+  --foreground: var(--ink);
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  color: var(--ink);
+  background: var(--canvas);
+  font-family: var(--font-body), system-ui, sans-serif;
+}
+
+.font-display {
+  font-family: var(--font-display), var(--font-body), system-ui, sans-serif;
+}
+
+.auth-atmosphere {
+  background:
+    radial-gradient(ellipse 80% 55% at 12% 18%, rgba(255, 106, 61, 0.22), transparent 58%),
+    radial-gradient(ellipse 70% 50% at 88% 12%, rgba(15, 118, 110, 0.18), transparent 55%),
+    radial-gradient(ellipse 60% 45% at 70% 88%, rgba(20, 32, 43, 0.08), transparent 60%),
+    linear-gradient(160deg, #f7f4ee 0%, #e8eef2 48%, #dde7ea 100%);
+}
+
+.auth-grid {
+  background-image:
+    linear-gradient(rgba(20, 32, 43, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(20, 32, 43, 0.04) 1px, transparent 1px);
+  background-size: 42px 42px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, black, transparent);
+}
