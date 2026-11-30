@@ -1,9 +1,12 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, PublishedEvent } from '@prisma/client';
 import { prisma } from 'modules/prisma/prisma';
 import { ticketmasterService } from 'modules/service/ticketmaster/ticketmaster.service';
 import { AppError } from 'shared/http/app-error';
+import { catalogUnitPrice } from 'shared/utils/catalog-price';
+import { compactParams } from 'shared/utils/compact-params';
 import { isCustomEventId } from 'shared/utils/event-id';
-import { mapEventSummary } from 'shared/utils/ticketmaster.mapper';
+import { DEFAULT_CAPACITY, buildSeatLayout } from 'shared/utils/seat-layout';
+import { mapEventSummary, mapPage } from 'shared/utils/ticketmaster.mapper';
 import {
   EventDetailDto,
   EventImagesDto,
@@ -22,25 +25,71 @@ class EventsService {
   ): Promise<EventsSearchResponseDto> {
     const size = query.size ?? 20;
     const page = query.page ?? 0;
-    const where = this.buildPublishedWhere(query);
-    const [totalElements, events] = await Promise.all([
-      prisma.publishedEvent.count({ where }),
-      prisma.publishedEvent.findMany({
-        where,
-        skip: page * size,
-        take: size,
+
+    const response = await ticketmasterService.searchEvents(
+      this.buildTicketmasterParams(query, page, size),
+    );
+
+    const remoteEvents = response._embedded?.events ?? [];
+    const published = await prisma.publishedEvent.findMany({
+      where: {
+        ticketmasterId: { in: remoteEvents.map((event) => event.id) },
+      },
+      select: { ticketmasterId: true, unitPrice: true, currency: true },
+    });
+    const publishedById = new Map(
+      published.map((item) => [item.ticketmasterId, item]),
+    );
+
+    const events = remoteEvents.map((event) => {
+      const summary = mapEventSummary(event);
+      const local = publishedById.get(event.id);
+      const fallback = local
+        ? {
+            currency: local.currency,
+            unitPrice: Number(local.unitPrice),
+          }
+        : catalogUnitPrice(event.id);
+
+      return {
+        ...summary,
+        status: local ? 'published' : summary.status,
+        priceRanges: summary.priceRanges.length
+          ? summary.priceRanges
+          : [
+              {
+                type: 'standard',
+                currency: fallback.currency,
+                min: fallback.unitPrice,
+                max: fallback.unitPrice,
+              },
+            ],
+      };
+    });
+
+    // Eventos próprios do cartaz (custom/seed) não vêm da Ticketmaster.
+    if (page === 0) {
+      const localOnly = await prisma.publishedEvent.findMany({
+        where: this.buildLocalOnlyWhere(query),
         orderBy: this.buildPublishedOrder(query),
-      }),
-    ]);
+        take: size,
+      });
+
+      for (const item of localOnly) {
+        if (events.some((event) => event.id === item.ticketmasterId)) {
+          continue;
+        }
+        events.unshift(mapPublishedToSummary(item));
+      }
+    }
 
     return {
-      events: events.map((event) => mapPublishedToSummary(event)),
-      page: {
+      events,
+      page: mapPage(response.page, {
         size,
         number: page,
-        totalElements,
-        totalPages: Math.max(1, Math.ceil(totalElements / size)),
-      },
+        totalElements: response.page?.totalElements ?? events.length,
+      }),
     };
   }
 
@@ -49,48 +98,63 @@ class EventsService {
       where: { ticketmasterId: id },
     });
 
-    if (!published) {
-      throw new AppError(404, 'Este evento ainda não está no cartaz');
+    if (published && isCustomEventId(id)) {
+      return {
+        ...mapPublishedToSummary(published),
+        description: published.description ?? undefined,
+      };
     }
 
-    const summary = {
-      ...mapPublishedToSummary(published),
-      description: published.description ?? undefined,
-    };
-
-    if (isCustomEventId(id)) {
-      return summary;
+    if (published && id.startsWith('seed-')) {
+      return {
+        ...mapPublishedToSummary(published),
+        description: published.description ?? undefined,
+      };
     }
 
     try {
       const remote = await ticketmasterService.getEventById(id);
       const mapped = mapEventSummary(remote);
+      const fallback = published
+        ? {
+            currency: published.currency,
+            unitPrice: Number(published.unitPrice),
+          }
+        : catalogUnitPrice(id);
 
       return {
-        ...summary,
-        url: mapped.url,
-        description: published.description ?? remote.description,
+        ...mapped,
+        status: published ? 'published' : mapped.status,
+        description: published?.description ?? remote.description,
         info: remote.info,
         pleaseNote: remote.pleaseNote,
         seatmapUrl: remote.seatmap?.staticUrl,
         dateTBA: remote.dates?.start?.dateTBA,
         dateTBD: remote.dates?.start?.dateTBD,
-        classification: mapped.classification,
-        attractions: mapped.attractions,
+        priceRanges: mapped.priceRanges.length
+          ? mapped.priceRanges
+          : [
+              {
+                type: 'standard',
+                currency: fallback.currency,
+                min: fallback.unitPrice,
+                max: fallback.unitPrice,
+              },
+            ],
       };
-    } catch {
-      return summary;
+    } catch (error) {
+      if (published) {
+        return {
+          ...mapPublishedToSummary(published),
+          description: published.description ?? undefined,
+        };
+      }
+      throw error;
     }
   }
 
   async getEventSeating(id: string): Promise<EventSeatingDto> {
-    const published = await prisma.publishedEvent.findUnique({
-      where: { ticketmasterId: id },
-    });
-
-    if (!published) {
-      throw new AppError(404, 'Este evento ainda não está no cartaz');
-    }
+    const published = await this.ensurePublishedOnCartaz(id);
 
     const seats = await prisma.seat.findMany({
       where: { eventId: published.id },
@@ -146,10 +210,104 @@ class EventsService {
     };
   }
 
-  private buildPublishedWhere(
+  /**
+   * Garante evento no cartaz local com mapa de assentos.
+   * Eventos Ticketmaster ainda não publicados são materializados na 1ª venda.
+   * Trata corrida entre GET /seating e o stream SSE.
+   */
+  private async ensurePublishedOnCartaz(id: string): Promise<PublishedEvent> {
+    const existing = await prisma.publishedEvent.findUnique({
+      where: { ticketmasterId: id },
+    });
+
+    if (existing) {
+      return existing;
+    }
+
+    if (isCustomEventId(id) || id.startsWith('seed-')) {
+      throw new AppError(
+        404,
+        'Este evento ainda não está no cartaz para venda de assentos',
+      );
+    }
+
+    const remote = await ticketmasterService.getEventById(id);
+    const summary = mapEventSummary(remote);
+    const price = summary.priceRanges[0];
+    const fallback = catalogUnitPrice(id);
+
+    try {
+      return await prisma.publishedEvent.create({
+        data: {
+          ticketmasterId: id,
+          name: summary.name,
+          imageUrl: summary.imageUrl,
+          startDate: summary.startDate,
+          startTime: summary.startTime,
+          venueName: summary.venue?.name,
+          venueCity: summary.venue?.city,
+          venueStateCode: summary.venue?.stateCode,
+          currency: price?.currency ?? fallback.currency,
+          unitPrice: new Prisma.Decimal(price?.min ?? fallback.unitPrice),
+          seats: {
+            create: buildSeatLayout(DEFAULT_CAPACITY),
+          },
+        },
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const created = await prisma.publishedEvent.findUnique({
+          where: { ticketmasterId: id },
+        });
+
+        if (created) {
+          return created;
+        }
+      }
+
+      throw error;
+    }
+  }
+
+  private buildTicketmasterParams(
+    query: SearchEventsQueryDto,
+    page: number,
+    size: number,
+  ): Record<string, string | number> {
+    const scopedByEntity = Boolean(query.venueId || query.attractionId);
+
+    return compactParams({
+      size,
+      page,
+      sort: query.sort ?? EventSortOrder.RELEVANCE_DESC,
+      countryCode: scopedByEntity
+        ? query.countryCode
+        : (query.countryCode ?? 'BR'),
+      keyword: query.keyword,
+      city: query.city,
+      stateCode: query.stateCode,
+      venueId: query.venueId,
+      attractionId: query.attractionId,
+      classificationName: query.classificationName,
+      startDateTime: query.startDateTime,
+      endDateTime: query.endDateTime,
+    });
+  }
+
+  private buildLocalOnlyWhere(
     query: SearchEventsQueryDto,
   ): Prisma.PublishedEventWhereInput {
-    const filters: Prisma.PublishedEventWhereInput[] = [];
+    const filters: Prisma.PublishedEventWhereInput[] = [
+      {
+        OR: [
+          { ticketmasterId: { startsWith: 'custom-' } },
+          { ticketmasterId: { startsWith: 'seed-' } },
+        ],
+      },
+    ];
 
     if (query.keyword) {
       filters.push({
@@ -170,31 +328,7 @@ class EventsService {
       filters.push({ venueStateCode: query.stateCode });
     }
 
-    const startDate = this.toDateFilter(query.startDateTime);
-    const endDate = this.toDateFilter(query.endDateTime);
-
-    if (startDate || endDate) {
-      filters.push({
-        startDate: {
-          ...(startDate ? { gte: startDate } : {}),
-          ...(endDate ? { lte: endDate } : {}),
-        },
-      });
-    }
-
-    if (!filters.length) {
-      return {};
-    }
-
     return { AND: filters };
-  }
-
-  private toDateFilter(value?: string): string | undefined {
-    if (!value) {
-      return undefined;
-    }
-
-    return value.slice(0, 10);
   }
 
   private buildPublishedOrder(

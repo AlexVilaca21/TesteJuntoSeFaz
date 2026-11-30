@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { AuthShell } from '@/components/auth/auth-shell';
 import { RegisterForm } from '@/components/auth/register-form';
 
@@ -14,7 +15,9 @@ export default function CadastroPage() {
       title="Criar conta"
       description="Cadastro rápido de cliente. Depois você escolhe o evento e o assento."
     >
-      <RegisterForm />
+      <Suspense fallback={<p className="text-muted">Carregando…</p>}>
+        <RegisterForm />
+      </Suspense>
     </AuthShell>
   );
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { AuthShell } from '@/components/auth/auth-shell';
 import { LoginForm } from '@/components/auth/login-form';
 
@@ -14,7 +15,9 @@ export default function LoginPage() {
       title="Entrar na conta"
       description="Use o e-mail e a senha cadastrados para continuar."
     >
-      <LoginForm />
+      <Suspense fallback={<p className="text-muted">Carregando…</p>}>
+        <LoginForm />
+      </Suspense>
     </AuthShell>
   );
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -11,6 +11,7 @@ import {
   registerSchema,
   type RegisterFormValues,
 } from '@/lib/auth/schemas';
+import { resolvePostLoginPath } from '@/lib/auth/session';
 import { saveSession } from '@/lib/auth/storage';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -19,6 +20,7 @@ import { Input } from '@/components/ui/input';
 
 export function RegisterForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [formError, setFormError] = useState<string | null>(null);
 
   const {
@@ -45,7 +47,7 @@ export function RegisterForm() {
         password: values.password,
       });
       saveSession(auth);
-      router.push('/');
+      router.push(resolvePostLoginPath(searchParams.get('next')));
       router.refresh();
     } catch (error) {
       if (error instanceof ApiError) {
@@ -111,7 +113,11 @@ export function RegisterForm() {
       <p className="text-center text-base text-muted">
         Já tem conta?{' '}
         <Link
-          href="/login"
+          href={
+            searchParams.get('next')
+              ? `/login?next=${encodeURIComponent(searchParams.get('next')!)}`
+              : '/login'
+          }
           className="font-semibold text-ink underline decoration-ember/60 underline-offset-4 transition hover:decoration-ember"
         >
           Fazer login

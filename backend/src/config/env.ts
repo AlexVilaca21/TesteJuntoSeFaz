@@ -52,6 +52,6 @@ export const env = {
     );
   },
   get juntosSeFazToken(): string {
-    return required('JUNTOS_SE_FAZ_TOKEN');
+    return process.env.JUNTOS_SE_FAZ_TOKEN?.trim() ?? '';
   },
 };

@@ -44,10 +44,21 @@ export function validateDto<T extends object>(
       return;
     }
 
+    // Express 5 expõe query/params como getter; não dá para atribuir direto.
     if (source === 'query') {
-      req.query = instance as Request['query'];
+      Object.defineProperty(req, 'query', {
+        value: instance,
+        writable: true,
+        configurable: true,
+        enumerable: true,
+      });
     } else if (source === 'params') {
-      req.params = instance as Request['params'];
+      Object.defineProperty(req, 'params', {
+        value: instance,
+        writable: true,
+        configurable: true,
+        enumerable: true,
+      });
     } else {
       req.body = instance;
     }

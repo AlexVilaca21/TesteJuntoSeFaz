@@ -1,6 +1,7 @@
 import type { ApiErrorBody } from '@/types/auth';
+import { API_URL } from '@/lib/api/config';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000/api';
+export { API_URL };
 
 export class ApiError extends Error {
   statusCode: number;

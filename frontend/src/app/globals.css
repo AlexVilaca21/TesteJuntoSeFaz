@@ -45,3 +45,23 @@ body {
   background-size: 42px 42px;
   mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, black, transparent);
 }
+
+.seat-chip {
+  border-radius: 0.45rem 0.45rem 0.35rem 0.35rem;
+}
+
+.seat-stage {
+  animation: seat-glow 2.8s ease-in-out infinite;
+}
+
+@keyframes seat-glow {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scaleX(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}

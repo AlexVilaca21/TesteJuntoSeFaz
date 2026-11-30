@@ -10,7 +10,7 @@ export function mapPublishedToSummary(event: PublishedEvent): EventSummaryDto {
     imageUrl: event.imageUrl ?? undefined,
     startDate: event.startDate ?? undefined,
     startTime: event.startTime ?? undefined,
-    status: 'onsale',
+    status: 'published',
     venue: event.venueName
       ? {
           id: event.ticketmasterId,

@@ -8,11 +8,20 @@ import {
 
 class JuntosSeFazService {
   private client(): AxiosInstance {
+    const token = env.juntosSeFazToken?.trim();
+
+    if (!token) {
+      throw new AppError(
+        502,
+        'Falta configurar JUNTOS_SE_FAZ_TOKEN no backend/.env (token do sandbox).',
+      );
+    }
+
     return axios.create({
       baseURL: env.juntosSeFazApiUrl,
       timeout: 15_000,
       headers: {
-        Authorization: `Bearer ${env.juntosSeFazToken}`,
+        Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
         Accept: 'application/json',
       },

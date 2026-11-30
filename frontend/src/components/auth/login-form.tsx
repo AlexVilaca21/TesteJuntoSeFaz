@@ -1,13 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { login } from '@/lib/api/auth';
 import { ApiError } from '@/lib/api/client';
 import { loginSchema, type LoginFormValues } from '@/lib/auth/schemas';
+import { resolvePostLoginPath } from '@/lib/auth/session';
 import { saveSession } from '@/lib/auth/storage';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -16,6 +17,7 @@ import { Input } from '@/components/ui/input';
 
 export function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [formError, setFormError] = useState<string | null>(null);
 
   const {
@@ -36,7 +38,7 @@ export function LoginForm() {
     try {
       const auth = await login(values);
       saveSession(auth);
-      router.push('/');
+      router.push(resolvePostLoginPath(searchParams.get('next')));
       router.refresh();
     } catch (error) {
       if (error instanceof ApiError) {
@@ -78,7 +80,11 @@ export function LoginForm() {
       <p className="text-center text-base text-muted">
         Ainda não tem conta?{' '}
         <Link
-          href="/cadastro"
+          href={
+            searchParams.get('next')
+              ? `/cadastro?next=${encodeURIComponent(searchParams.get('next')!)}`
+              : '/cadastro'
+          }
           className="font-semibold text-ink underline decoration-ember/60 underline-offset-4 transition hover:decoration-ember"
         >
           Criar cadastro
