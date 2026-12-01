@@ -12,6 +12,8 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "20"
+      - key: YARN_PRODUCTION
+        value: "false"
       - key: DATABASE_URL
         sync: false
       - key: TICKETMASTER_API_KEY
