@@ -381,7 +381,7 @@ O app sobe no mesmo modelo do Elite Ingressos: **dois Web Services** no Render +
 - **Site:** [https://lugarcerto-web.onrender.com/](https://lugarcerto-web.onrender.com/)
 - **API:** [https://lugarcerto-api.onrender.com/api](https://lugarcerto-api.onrender.com/api)
 
-Blueprint: [`render.yaml`](render.yaml). Diff em relação ao Elite: o front é **Next.js** (serviço Node com `next start`), não site estático Vite.
+Blueprint: [`render.yaml`](render.yaml). Diff em relação ao Elite: o front é **Next.js** (serviço Node com `next start`), não site estático Vite. No plano **free**, o `prisma:deploy` roda no `buildCommand` (o Render não permite `preDeployCommand` no free).
 
 No plano grátis a API dorme após ~15 min sem acesso. O primeiro hit pode demorar até um minuto; os seguintes saem rápido.
 
