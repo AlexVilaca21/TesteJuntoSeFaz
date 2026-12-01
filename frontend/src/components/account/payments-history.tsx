@@ -138,18 +138,46 @@ export function PaymentsHistory() {
                     Assento {ticket.seat.row}
                     {ticket.seat.number} · {ticket.status}
                   </p>
-                  {ticket.shareToken ? (
+                  <p className="mt-2 text-sm text-ink">
+                    Código para a portaria:{' '}
+                    <span className="font-mono font-semibold tracking-wide">
+                      {ticket.code}
+                    </span>
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
                     <button
                       type="button"
-                      className="mt-3 text-sm font-semibold text-ember underline-offset-2 hover:underline"
+                      className="text-sm font-semibold text-ember underline-offset-2 hover:underline"
                       onClick={() => {
-                        const url = `${window.location.origin}/ingresso/${ticket.shareToken}`;
-                        void navigator.clipboard.writeText(url);
+                        void navigator.clipboard.writeText(ticket.code);
                       }}
                     >
-                      Copiar link de compartilhamento
+                      Copiar código
                     </button>
-                  ) : null}
+                    {ticket.qrPayload ? (
+                      <button
+                        type="button"
+                        className="text-sm font-semibold text-ember underline-offset-2 hover:underline"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(ticket.qrPayload);
+                        }}
+                      >
+                        Copiar payload do QR
+                      </button>
+                    ) : null}
+                    {ticket.shareToken ? (
+                      <button
+                        type="button"
+                        className="text-sm font-semibold text-ember underline-offset-2 hover:underline"
+                        onClick={() => {
+                          const url = `${window.location.origin}/ingresso/${ticket.shareToken}`;
+                          void navigator.clipboard.writeText(url);
+                        }}
+                      >
+                        Copiar link de compartilhamento
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
               </li>
             ))}
@@ -181,6 +209,14 @@ export function PaymentsHistory() {
                         .map((seat) => `${seat.row}${seat.number}`)
                         .join(', ')}
                     </p>
+                  ) : null}
+                  {payment.status === 'PENDING' ? (
+                    <Link
+                      href={`/eventos/${encodeURIComponent(payment.eventId)}/pagamento?paymentId=${encodeURIComponent(payment.id)}`}
+                      className="mt-2 inline-block text-sm font-semibold text-ember underline-offset-2 hover:underline"
+                    >
+                      Retomar pagamento pendente
+                    </Link>
                   ) : null}
                 </div>
                 <p className="font-price text-base font-semibold text-ink">

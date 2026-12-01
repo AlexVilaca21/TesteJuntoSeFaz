@@ -79,7 +79,7 @@ Requisitos: Node 20+, Yarn 1, Docker (Postgres local).
 ```bash
 cd backend
 cp .env.example .env
-# Preencha JWT_SECRET, TICKET_QR_SECRET, JUNTOS_SE_FAZ_TOKEN e TICKETMASTER_API_KEY
+# Preencha JWT_SECRET, TICKET_QR_SECRET, WEBHOOK_SECRET, JUNTOS_SE_FAZ_TOKEN e TICKETMASTER_API_KEY
 
 yarn install
 yarn docker:up
@@ -187,7 +187,7 @@ Swagger interativo: `http://localhost:3000/api/docs`.
 | `TICKET_QR_SECRET` | Assinatura HMAC do QR |
 | `JUNTOS_SE_FAZ_API_URL` | Base do gateway (padrão staging) |
 | `JUNTOS_SE_FAZ_TOKEN` | Bearer do sandbox |
-| `WEBHOOK_SECRET` | Segredo de `POST /api/webhooks/juntosefaz` |
+| `WEBHOOK_SECRET` | Segredo de `POST /api/webhooks/juntosefaz` (vazio no example — defina no `.env`) |
 | `TICKETMASTER_API_KEY` | Catálogo Ticketmaster |
 | `FRONTEND_ORIGIN` | CORS (ex.: `http://localhost:3001`) |
 

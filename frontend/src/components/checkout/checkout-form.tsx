@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { SelectField } from '@/components/ui/select-field';
 import { getEventSeating } from '@/lib/api/events';
+import { getMyPayment } from '@/lib/api/me';
 import { simulatePaymentWebhook } from '@/lib/api/payments';
 import { createReservation } from '@/lib/api/reservations';
 import { ApiError } from '@/lib/api/client';
@@ -16,9 +17,11 @@ import {
   getSelectedSeats,
   isLoggedIn,
   loginPathWithNext,
+  saveSelectedSeats,
 } from '@/lib/auth/session';
 import { getStoredToken } from '@/lib/auth/storage';
 import { formatMoney } from '@/lib/format';
+import type { PaymentResponse } from '@/types/payment';
 import type {
   PaymentMethod,
   ReservationResponse,
@@ -28,9 +31,32 @@ import type { EventSeating } from '@/types/seating';
 
 type CheckoutFormProps = {
   eventId: string;
+  resumePaymentId?: string;
 };
 
-export function CheckoutForm({ eventId }: CheckoutFormProps) {
+function paymentToReservation(payment: PaymentResponse): ReservationResponse {
+  return {
+    id: payment.reservationId,
+    status: payment.reservationStatus,
+    eventId: payment.eventId,
+    eventName: payment.eventName,
+    total: payment.amount,
+    currency: payment.currency,
+    seats: payment.seats,
+    tickets: payment.tickets,
+    payment: {
+      id: payment.id,
+      gatewayPaymentId: payment.gatewayPaymentId,
+      status: payment.status,
+      method: payment.method,
+      pixCode: payment.pixCode,
+      reference: payment.reference,
+    },
+    message: payment.message,
+  };
+}
+
+export function CheckoutForm({ eventId, resumePaymentId }: CheckoutFormProps) {
   const router = useRouter();
   const [seating, setSeating] = useState<EventSeating | null>(null);
   const [seatIds, setSeatIds] = useState<string[]>([]);
@@ -41,15 +67,17 @@ export function CheckoutForm({ eventId }: CheckoutFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [simulatingWebhook, setSimulatingWebhook] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [seatWarning, setSeatWarning] = useState<string | null>(null);
   const [result, setResult] = useState<ReservationResponse | null>(null);
 
   useEffect(() => {
     if (!isLoggedIn()) {
-      router.replace(
-        loginPathWithNext(`/eventos/${encodeURIComponent(eventId)}/pagamento`),
-      );
+      const next = resumePaymentId
+        ? `/eventos/${encodeURIComponent(eventId)}/pagamento?paymentId=${encodeURIComponent(resumePaymentId)}`
+        : `/eventos/${encodeURIComponent(eventId)}/pagamento`;
+      router.replace(loginPathWithNext(next));
     }
-  }, [eventId, router]);
+  }, [eventId, resumePaymentId, router]);
 
   useEffect(() => {
     let cancelled = false;
@@ -57,6 +85,39 @@ export function CheckoutForm({ eventId }: CheckoutFormProps) {
     async function load() {
       setLoading(true);
       setError(null);
+      setSeatWarning(null);
+
+      const token = getStoredToken();
+
+      if (resumePaymentId) {
+        if (!token) {
+          if (!cancelled) setLoading(false);
+          return;
+        }
+
+        try {
+          const payment = await getMyPayment(resumePaymentId, token);
+          if (cancelled) return;
+
+          if (payment.eventId !== eventId) {
+            setError('Este pagamento não pertence a este evento.');
+            return;
+          }
+
+          setResult(paymentToReservation(payment));
+        } catch (err) {
+          if (!cancelled) {
+            setError(
+              err instanceof ApiError
+                ? err.message
+                : 'Não foi possível retomar o pagamento.',
+            );
+          }
+        } finally {
+          if (!cancelled) setLoading(false);
+        }
+        return;
+      }
 
       const selected = getSelectedSeats(eventId);
       if (!selected.length) {
@@ -79,12 +140,20 @@ export function CheckoutForm({ eventId }: CheckoutFormProps) {
           ),
         );
 
+        const lostCount = selected.length - stillAvailable.length;
+
         if (!stillAvailable.length) {
           setError('Os assentos escolhidos não estão mais disponíveis.');
           setSeatIds([]);
         } else {
           setSeatIds(stillAvailable);
           setSeating(data);
+          if (lostCount > 0) {
+            saveSelectedSeats(eventId, stillAvailable);
+            setSeatWarning(
+              `${lostCount} assento(s) da sua seleção já não estão disponíveis e foram removidos do checkout. Confira o resumo antes de pagar.`,
+            );
+          }
         }
       } catch (err) {
         if (!cancelled) {
@@ -103,7 +172,7 @@ export function CheckoutForm({ eventId }: CheckoutFormProps) {
     return () => {
       cancelled = true;
     };
-  }, [eventId]);
+  }, [eventId, resumePaymentId]);
 
   const total = useMemo(() => {
     if (!seating) return 0;
@@ -184,25 +253,7 @@ export function CheckoutForm({ eventId }: CheckoutFormProps) {
         token,
         status,
       );
-      setResult({
-        id: payment.reservationId,
-        status: payment.reservationStatus,
-        eventId: payment.eventId,
-        eventName: payment.eventName,
-        total: payment.amount,
-        currency: payment.currency,
-        seats: payment.seats,
-        tickets: payment.tickets,
-        payment: {
-          id: payment.id,
-          gatewayPaymentId: payment.gatewayPaymentId,
-          status: payment.status,
-          method: payment.method,
-          pixCode: payment.pixCode,
-          reference: payment.reference,
-        },
-        message: payment.message,
-      });
+      setResult(paymentToReservation(payment));
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -330,6 +381,11 @@ export function CheckoutForm({ eventId }: CheckoutFormProps) {
         </div>
 
         {error ? <Alert variant="error">{error}</Alert> : null}
+        {seatWarning ? (
+          <Alert variant="info" title="Seleção atualizada">
+            {seatWarning}
+          </Alert>
+        ) : null}
 
         <Field label="Método" htmlFor="method">
           <SelectField

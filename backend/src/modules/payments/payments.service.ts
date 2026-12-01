@@ -57,6 +57,79 @@ function messageFor(status: PaymentStatus): string {
   }
 }
 
+type LocalPaymentMeta = {
+  eventId?: string;
+  seatIds?: string[];
+  userId?: string;
+};
+
+function readPayloadMeta(payload: unknown): LocalPaymentMeta {
+  if (!payload || typeof payload !== 'object') return {};
+  const meta = (payload as { metadata?: unknown }).metadata;
+  if (!meta || typeof meta !== 'object') return {};
+  const record = meta as Record<string, unknown>;
+  const seatIds = Array.isArray(record.seatIds)
+    ? record.seatIds.filter((id): id is string => typeof id === 'string')
+    : undefined;
+
+  return {
+    eventId: typeof record.eventId === 'string' ? record.eventId : undefined,
+    userId: typeof record.userId === 'string' ? record.userId : undefined,
+    seatIds,
+  };
+}
+
+/** Mantém seatIds locais mesmo quando a resposta do gateway sobrescreve o payload. */
+function mergeGatewayPayload(
+  existing: unknown,
+  incoming: GatewayPaymentResponse,
+  localMeta?: LocalPaymentMeta,
+): Prisma.InputJsonValue {
+  const prevMeta = readPayloadMeta(existing);
+  const incomingMeta = readPayloadMeta(incoming);
+  const seatIds =
+    localMeta?.seatIds ??
+    prevMeta.seatIds ??
+    incomingMeta.seatIds ??
+    [];
+
+  return {
+    ...(typeof existing === 'object' && existing ? existing : {}),
+    ...incoming,
+    metadata: {
+      ...prevMeta,
+      ...incomingMeta,
+      ...(localMeta ?? {}),
+      seatIds,
+      eventId:
+        localMeta?.eventId ??
+        prevMeta.eventId ??
+        incomingMeta.eventId,
+      userId:
+        localMeta?.userId ?? prevMeta.userId ?? incomingMeta.userId,
+    },
+  } as Prisma.InputJsonValue;
+}
+
+/** Aprovação local não regride; recusa não sobe para aprovado por engano via refresh. */
+function resolveNextStatus(
+  current: PaymentStatus,
+  incoming: PaymentStatus,
+): PaymentStatus {
+  if (current === PaymentStatus.APPROVED) {
+    return PaymentStatus.APPROVED;
+  }
+
+  if (
+    (current === PaymentStatus.DECLINED || current === PaymentStatus.FAILED) &&
+    incoming === PaymentStatus.PENDING
+  ) {
+    return current;
+  }
+
+  return incoming;
+}
+
 class PaymentsService {
   async create(
     userId: string,
@@ -126,6 +199,12 @@ class PaymentsService {
         },
       });
 
+      const localMeta: LocalPaymentMeta = {
+        eventId: event.ticketmasterId,
+        seatIds: uniqueSeatIds,
+        userId,
+      };
+
       const payment = await tx.payment.create({
         data: {
           gatewayPaymentId: gatewayPayment.id,
@@ -139,7 +218,22 @@ class PaymentsService {
           pixCode: gatewayPayment.pix_code ?? null,
           environment: gatewayPayment.environment ?? null,
           simulated: gatewayPayment.simulated ?? true,
-          gatewayPayload: gatewayPayment as unknown as Prisma.InputJsonValue,
+          gatewayPayload: mergeGatewayPayload(
+            null,
+            gatewayPayment,
+            localMeta,
+          ),
+        },
+      });
+
+      // Vincula a seleção à reserva já no pedido (ainda AVAILABLE se pendente).
+      await tx.seat.updateMany({
+        where: {
+          id: { in: uniqueSeatIds },
+          eventId: event.id,
+        },
+        data: {
+          reservationId: reservation.id,
         },
       });
 
@@ -390,21 +484,36 @@ class PaymentsService {
     payment: Awaited<ReturnType<typeof this.findOwnedPayment>>,
     gatewayPayment: GatewayPaymentResponse,
   ): Promise<PaymentResponseDto> {
-    const nextStatus = mapGatewayStatus(gatewayPayment.status);
+    const mappedStatus = mapGatewayStatus(gatewayPayment.status);
+    const nextStatus = resolveNextStatus(payment.status, mappedStatus);
     const event = payment.reservation.event;
+    const mergedPayload = mergeGatewayPayload(
+      payment.gatewayPayload,
+      gatewayPayment,
+    );
 
-    if (
-      nextStatus === PaymentStatus.APPROVED &&
-      payment.status !== PaymentStatus.APPROVED
-    ) {
+    // Já aprovado: consulta genérica (ex.: sandbox pending) não rebaixa nem reprocessa.
+    if (payment.status === PaymentStatus.APPROVED) {
+      if (mappedStatus !== PaymentStatus.APPROVED) {
+        await prisma.payment.update({
+          where: { id: payment.id },
+          data: {
+            pixCode: gatewayPayment.pix_code ?? payment.pixCode,
+            environment: gatewayPayment.environment ?? payment.environment,
+            simulated: gatewayPayment.simulated ?? payment.simulated,
+            gatewayPayload: mergedPayload,
+          },
+        });
+      }
+      const refreshed = await this.findOwnedPayment(payment.userId, payment.id);
+      return this.buildDtoFromLocal(refreshed);
+    }
+
+    if (nextStatus === PaymentStatus.APPROVED) {
       let seats = payment.reservation.seats;
+      const seatIdsFromMeta = readPayloadMeta(mergedPayload).seatIds ?? [];
 
       if (seats.length === 0) {
-        const payload = payment.gatewayPayload as {
-          metadata?: { seatIds?: string[] };
-        } | null;
-        const seatIdsFromMeta = payload?.metadata?.seatIds ?? [];
-
         seats = await prisma.seat.findMany({
           where: {
             id: { in: seatIdsFromMeta },
@@ -412,13 +521,37 @@ class PaymentsService {
           },
           orderBy: [{ row: 'asc' }, { number: 'asc' }],
         });
+      }
 
-        if (seats.length !== seatIdsFromMeta.length) {
-          throw new AppError(
-            409,
-            'Não foi possível confirmar os assentos deste pagamento.',
-          );
-        }
+      const expectedSeatIds =
+        seats.length > 0 ? seats.map((seat) => seat.id) : seatIdsFromMeta;
+
+      if (
+        payment.reservation.tickets.length === 0 &&
+        expectedSeatIds.length === 0
+      ) {
+        throw new AppError(
+          409,
+          'Não foi possível confirmar os assentos deste pagamento.',
+        );
+      }
+
+      if (seats.length === 0 && expectedSeatIds.length > 0) {
+        throw new AppError(
+          409,
+          'Não foi possível confirmar os assentos deste pagamento.',
+        );
+      }
+
+      if (
+        seats.length > 0 &&
+        expectedSeatIds.length > 0 &&
+        seats.length !== expectedSeatIds.length
+      ) {
+        throw new AppError(
+          409,
+          'Não foi possível confirmar os assentos deste pagamento.',
+        );
       }
 
       await prisma.$transaction(async (tx) => {
@@ -429,7 +562,7 @@ class PaymentsService {
             pixCode: gatewayPayment.pix_code ?? payment.pixCode,
             environment: gatewayPayment.environment ?? payment.environment,
             simulated: gatewayPayment.simulated ?? payment.simulated,
-            gatewayPayload: gatewayPayment as unknown as Prisma.InputJsonValue,
+            gatewayPayload: mergedPayload,
           },
         });
 
@@ -438,7 +571,7 @@ class PaymentsService {
           data: { status: 'PAID' },
         });
 
-        if (payment.reservation.tickets.length === 0 && seats.length > 0) {
+        if (payment.reservation.tickets.length === 0) {
           const updated = await tx.seat.updateMany({
             where: {
               id: { in: seats.map((seat) => seat.id) },
@@ -468,9 +601,8 @@ class PaymentsService {
 
       void seatingLiveService.notify(event.ticketmasterId);
     } else if (
-      (nextStatus === PaymentStatus.DECLINED ||
-        nextStatus === PaymentStatus.FAILED) &&
-      payment.status !== PaymentStatus.APPROVED
+      nextStatus === PaymentStatus.DECLINED ||
+      nextStatus === PaymentStatus.FAILED
     ) {
       await prisma.$transaction(async (tx) => {
         await tx.payment.update({
@@ -480,13 +612,22 @@ class PaymentsService {
             pixCode: gatewayPayment.pix_code ?? payment.pixCode,
             environment: gatewayPayment.environment ?? payment.environment,
             simulated: gatewayPayment.simulated ?? payment.simulated,
-            gatewayPayload: gatewayPayment as unknown as Prisma.InputJsonValue,
+            gatewayPayload: mergedPayload,
           },
         });
 
         await tx.reservation.update({
           where: { id: payment.reservationId },
           data: { status: 'REFUSED' },
+        });
+
+        // Libera o vínculo de seleção se a compra não concluiu.
+        await tx.seat.updateMany({
+          where: {
+            reservationId: payment.reservationId,
+            status: 'AVAILABLE',
+          },
+          data: { reservationId: null },
         });
       });
     } else {
@@ -497,7 +638,7 @@ class PaymentsService {
           pixCode: gatewayPayment.pix_code ?? payment.pixCode,
           environment: gatewayPayment.environment ?? payment.environment,
           simulated: gatewayPayment.simulated ?? payment.simulated,
-          gatewayPayload: gatewayPayment as unknown as Prisma.InputJsonValue,
+          gatewayPayload: mergedPayload,
         },
       });
     }
@@ -531,10 +672,7 @@ class PaymentsService {
   private async seatsFromPayload(payment: Payment & {
     reservation: { event: { id: string } };
   }) {
-    const payload = payment.gatewayPayload as {
-      metadata?: { seatIds?: string[] };
-    } | null;
-    const seatIds = payload?.metadata?.seatIds ?? [];
+    const seatIds = readPayloadMeta(payment.gatewayPayload).seatIds ?? [];
 
     if (seatIds.length === 0) {
       return [];
