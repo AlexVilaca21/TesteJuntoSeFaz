@@ -4,6 +4,9 @@ Plataforma de eventos e ingressos: o lugar certo, na hora certa, com pagamento v
 
 O organizador monta o cartaz (Ticketmaster ou evento próprio), o cliente escolhe o assento, paga e recebe o QR. Na entrada, a portaria valida uma vez.
 
+**Acessar o app (Render):** [https://lugarcerto-web.onrender.com/](https://lugarcerto-web.onrender.com/)  
+**API:** [https://lugarcerto-api.onrender.com/api](https://lugarcerto-api.onrender.com/api)
+
 ## Objetivo
 
 Desafio técnico Full Stack Júnior: API + interface, integração com gateway em ambiente de testes, persistência, validação, autenticação JWT e documentação clara do que é real e do que é simulado.
@@ -370,6 +373,33 @@ cd frontend && yarn test   # Vitest
 | Format | dinheiro, venue, media URL |
 | Shared ticket UI | dados públicos, sem QR |
 | `flow.mocks` | contrato do caminho feliz (auth → pay → share → gate) |
+
+## Deploy no Render
+
+O app sobe no mesmo modelo do Elite Ingressos: **dois Web Services** no Render + **Postgres no Neon**.
+
+- **Site:** [https://lugarcerto-web.onrender.com/](https://lugarcerto-web.onrender.com/)
+- **API:** [https://lugarcerto-api.onrender.com/api](https://lugarcerto-api.onrender.com/api)
+
+Blueprint: [`render.yaml`](render.yaml). Diff em relação ao Elite: o front é **Next.js** (serviço Node com `next start`), não site estático Vite.
+
+No plano grátis a API dorme após ~15 min sem acesso. O primeiro hit pode demorar até um minuto; os seguintes saem rápido.
+
+### Como publicar / republicar
+
+1. Crie um banco **novo** no [Neon](https://console.neon.tech) (não reutilize o do Elite). Copie a connection string **pooled**.
+2. No [Render](https://dashboard.render.com): **New → Blueprint** → repo deste GitHub → aplique o `render.yaml`.
+3. Preencha os secrets:
+   - **API:** `DATABASE_URL` (Neon pooled), `TICKETMASTER_API_KEY`, `JWT_SECRET`, `TICKET_QR_SECRET`, `JUNTOS_SE_FAZ_TOKEN`, `WEBHOOK_SECRET`, `FRONTEND_ORIGIN=https://lugarcerto-web.onrender.com`
+   - **Web:** `NEXT_PUBLIC_API_URL=https://lugarcerto-api.onrender.com/api` (bake-time no build do Next)
+4. No PC, com `backend/.env` apontando para o Neon: `yarn prisma:deploy` e `yarn prisma:seed` (contas da seção [Contas de seed](#contas-de-seed)).
+5. Smoke: `GET /api/health`, login seed, compra sandbox, código na portaria.
+
+### Limitações do free tier
+
+- Cold start ~1 min após idle (502 no primeiro acesso — espere e recarregue).
+- Disco efêmero: banners em `/uploads` somem em redeploy (eventos Ticketmaster/seed seguem ok).
+- Se a URL da API mudar, rebuild do front (por causa de `NEXT_PUBLIC_API_URL`).
 
 ## Uso de inteligência artificial
 

@@ -1,0 +1,46 @@
+services:
+  - type: web
+    name: lugarcerto-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: yarn install --frozen-lockfile && yarn build
+    preDeployCommand: yarn prisma:deploy
+    startCommand: yarn start:prod
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: TICKETMASTER_API_KEY
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: TICKET_QR_SECRET
+        sync: false
+      - key: FRONTEND_ORIGIN
+        sync: false
+      - key: JUNTOS_SE_FAZ_TOKEN
+        sync: false
+      - key: WEBHOOK_SECRET
+        sync: false
+      - key: JUNTOS_SE_FAZ_API_URL
+        value: https://www.juntosefaz.com.br/gateway/api/v1
+
+  - type: web
+    name: lugarcerto-web
+    runtime: node
+    plan: free
+    rootDir: frontend
+    buildCommand: yarn install --frozen-lockfile && yarn build
+    startCommand: yarn start
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_PUBLIC_API_URL
+        sync: false

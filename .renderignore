@@ -1,0 +1,9 @@
+.idea
+.vscode
+coverage
+*.log
+**/.env
+**/.env.local
+**/node_modules
+**/.next
+**/dist
