@@ -34,7 +34,7 @@ export const registerSchema = z
         message: 'A senha deve conter letras e números',
       }),
     confirmPassword: z.string().min(1, 'Confirme a senha'),
-    role: z.enum(['CLIENT', 'ORGANIZER', 'GATE']).default('CLIENT'),
+    role: z.enum(['CLIENT', 'ORGANIZER', 'GATE']),
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: 'As senhas não coincidem',

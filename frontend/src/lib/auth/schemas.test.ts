@@ -32,11 +32,9 @@ describe('auth schemas', () => {
       email: 'ana@lugarcerto.dev',
       password: 'senha123',
       confirmPassword: 'senha123',
+      role: 'CLIENT',
     });
     expect(ok.success).toBe(true);
-    if (ok.success) {
-      expect(ok.data.role).toBe('CLIENT');
-    }
 
     const organizer = registerSchema.safeParse({
       name: 'Org',
