@@ -4,8 +4,10 @@ Plataforma de eventos e ingressos: o lugar certo, na hora certa, com pagamento v
 
 O organizador monta o cartaz (Ticketmaster ou evento próprio), o cliente escolhe o assento, paga e recebe o QR. Na entrada, a portaria valida uma vez.
 
-**Acessar o app (Render):** [https://lugarcerto-web.onrender.com/](https://lugarcerto-web.onrender.com/)  
-**API:** [https://lugarcerto-api.onrender.com/api](https://lugarcerto-api.onrender.com/api)
+**App publicado:** [https://lugarcerto-web.onrender.com/](https://lugarcerto-web.onrender.com/)  
+**API:** [https://lugarcerto-api.onrender.com/api](https://lugarcerto-api.onrender.com/api) · Health: [/api/health](https://lugarcerto-api.onrender.com/api/health) · Swagger: [/api/docs](https://lugarcerto-api.onrender.com/api/docs)
+
+Contas de avaliação no ar (senha `senha123`): `organizador@lugarcerto.dev` · `cliente@lugarcerto.dev` · `portaria@lugarcerto.dev`
 
 ## Objetivo
 
@@ -376,30 +378,51 @@ cd frontend && yarn test   # Vitest
 
 ## Deploy no Render
 
-O app sobe no mesmo modelo do Elite Ingressos: **dois Web Services** no Render + **Postgres no Neon**.
+O LugarCerto **já está no ar** no mesmo modelo do Elite Ingressos: **dois Web Services** no [Render](https://dashboard.render.com) + **Postgres no [Neon](https://console.neon.tech)**.
 
-- **Site:** [https://lugarcerto-web.onrender.com/](https://lugarcerto-web.onrender.com/)
-- **API:** [https://lugarcerto-api.onrender.com/api](https://lugarcerto-api.onrender.com/api)
+| Serviço | URL |
+| --- | --- |
+| Site (Next.js) | [https://lugarcerto-web.onrender.com/](https://lugarcerto-web.onrender.com/) |
+| API (Express) | [https://lugarcerto-api.onrender.com/api](https://lugarcerto-api.onrender.com/api) |
+| Health | [https://lugarcerto-api.onrender.com/api/health](https://lugarcerto-api.onrender.com/api/health) |
+| Swagger | [https://lugarcerto-api.onrender.com/api/docs](https://lugarcerto-api.onrender.com/api/docs) |
+| Repo | [github.com/alexvilaca21/testejuntosefaz](https://github.com/alexvilaca21/testejuntosefaz) |
 
-Blueprint: [`render.yaml`](render.yaml). Diff em relação ao Elite: o front é **Next.js** (serviço Node com `next start`), não site estático Vite. No plano **free**, o `prisma:deploy` roda no `buildCommand` (sem `preDeployCommand`). O install usa `--production=false` para o `tsc`/`next build` terem TypeScript e `@types/*`.
+Blueprint: [`render.yaml`](render.yaml).
+
+- **API** `lugarcerto-api`: Node 20, `yarn build` + `yarn prisma:deploy` no build, `yarn start:prod`
+- **Web** `lugarcerto-web`: Node 20 (Next.js, não Static Site), `yarn build` + `yarn start`
+- Diff vs Elite: front Vite estático → aqui Next com Web Service; `preDeployCommand` não existe no plano free (migrate no `buildCommand`)
+- TypeScript / `@types` / Tailwind ficam em `dependencies` (e `YARN_PRODUCTION=false`) para o install do Render com `NODE_ENV=production` não quebrar o build
 
 No plano grátis a API dorme após ~15 min sem acesso. O primeiro hit pode demorar até um minuto; os seguintes saem rápido.
 
+### Percorrer o fluxo no ar
+
+1. Abra [https://lugarcerto-web.onrender.com/](https://lugarcerto-web.onrender.com/) (aguarde cold start se for o primeiro acesso).
+2. Login **organizador** → publique/crie evento se precisar.
+3. Login **cliente** → escolha assentos → pagamento sandbox (`approved` ou `pending` + simular webhook).
+4. Em **Meus ingressos**, copie o **código** (ou payload do QR) para a portaria.
+5. Login **portaria** → valide o código → segunda leitura deve ser “já utilizado”.
+
+Contas: ver [Contas de seed](#contas-de-seed) (`senha123`).
+
 ### Como publicar / republicar
 
-1. Crie um banco **novo** no [Neon](https://console.neon.tech) (não reutilize o do Elite). Copie a connection string **pooled**.
-2. No [Render](https://dashboard.render.com): **New → Blueprint** → repo deste GitHub → aplique o `render.yaml`.
-3. Preencha os secrets:
-   - **API:** `DATABASE_URL` (Neon pooled), `TICKETMASTER_API_KEY`, `JWT_SECRET`, `TICKET_QR_SECRET`, `JUNTOS_SE_FAZ_TOKEN`, `WEBHOOK_SECRET`, `FRONTEND_ORIGIN=https://lugarcerto-web.onrender.com`
+1. Banco **novo** no [Neon](https://console.neon.tech) (não reutilizar o do Elite). **Connect** → connection string **pooled** (`…-pooler…neon.tech`).
+2. [Render → Blueprint](https://dashboard.render.com/blueprints/new) → repo `AlexVilaca21/TesteJuntoSeFaz` → `render.yaml` na raiz.
+3. Secrets:
+   - **API:** `DATABASE_URL`, `TICKETMASTER_API_KEY`, `JWT_SECRET`, `TICKET_QR_SECRET`, `JUNTOS_SE_FAZ_TOKEN`, `WEBHOOK_SECRET`, `FRONTEND_ORIGIN=https://lugarcerto-web.onrender.com`
    - **Web:** `NEXT_PUBLIC_API_URL=https://lugarcerto-api.onrender.com/api` (bake-time no build do Next)
-4. No PC, com `backend/.env` apontando para o Neon: `yarn prisma:deploy` e `yarn prisma:seed` (contas da seção [Contas de seed](#contas-de-seed)).
-5. Smoke: `GET /api/health`, login seed, compra sandbox, código na portaria.
+4. Schema/seed: no PC, `backend/.env` com o Neon → `yarn prisma:deploy` e `yarn prisma:seed` (o deploy da API também roda `prisma:deploy` no build).
+5. Smoke: health, login seed, compra sandbox, código na portaria.
 
 ### Limitações do free tier
 
 - Cold start ~1 min após idle (502 no primeiro acesso — espere e recarregue).
 - Disco efêmero: banners em `/uploads` somem em redeploy (eventos Ticketmaster/seed seguem ok).
-- Se a URL da API mudar, rebuild do front (por causa de `NEXT_PUBLIC_API_URL`).
+- Se a URL da API mudar, rebuild do front (`NEXT_PUBLIC_API_URL`).
+- Não use `preDeployCommand` no plano free — o Render rejeita o Blueprint.
 
 ## Uso de inteligência artificial
 
