@@ -1,4 +1,13 @@
-import { IsEmail, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { Role } from '@prisma/client';
+import {
+  IsEmail,
+  IsEnum,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 
 export class CreateUserDto {
   @IsString()
@@ -17,4 +26,9 @@ export class CreateUserDto {
     message: 'A senha deve conter letras e números',
   })
   password: string;
+
+  /** Demo/desafio: permite criar organizador ou portaria pelo cadastro. */
+  @IsOptional()
+  @IsEnum(Role, { message: 'Papel inválido' })
+  role?: Role;
 }

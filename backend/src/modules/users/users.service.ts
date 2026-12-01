@@ -25,7 +25,7 @@ class UsersService {
         name: dto.name.trim(),
         email: normalizedEmail,
         passwordHash,
-        role: Role.CLIENT,
+        role: dto.role ?? Role.CLIENT,
       },
     });
   }

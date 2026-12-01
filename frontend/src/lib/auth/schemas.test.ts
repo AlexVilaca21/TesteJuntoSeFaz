@@ -34,6 +34,21 @@ describe('auth schemas', () => {
       confirmPassword: 'senha123',
     });
     expect(ok.success).toBe(true);
+    if (ok.success) {
+      expect(ok.data.role).toBe('CLIENT');
+    }
+
+    const organizer = registerSchema.safeParse({
+      name: 'Org',
+      email: 'org@lugarcerto.dev',
+      password: 'senha123',
+      confirmPassword: 'senha123',
+      role: 'ORGANIZER',
+    });
+    expect(organizer.success).toBe(true);
+    if (organizer.success) {
+      expect(organizer.data.role).toBe('ORGANIZER');
+    }
   });
 
   it('exige confirmação de senha igual', () => {

@@ -38,7 +38,9 @@ export function LoginForm() {
     try {
       const auth = await login(values);
       saveSession(auth);
-      router.push(resolvePostLoginPath(searchParams.get('next')));
+      router.push(
+        resolvePostLoginPath(searchParams.get('next'), auth.user.role),
+      );
       router.refresh();
     } catch (error) {
       if (error instanceof ApiError) {

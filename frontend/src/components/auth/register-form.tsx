@@ -17,6 +17,8 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { SelectField } from '@/components/ui/select-field';
+import type { UserRole } from '@/types/auth';
 
 export function RegisterForm() {
   const router = useRouter();
@@ -26,6 +28,8 @@ export function RegisterForm() {
   const {
     register,
     handleSubmit,
+    watch,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
@@ -34,8 +38,11 @@ export function RegisterForm() {
       email: '',
       password: '',
       confirmPassword: '',
+      role: 'CLIENT',
     },
   });
+
+  const role = watch('role');
 
   async function onSubmit(values: RegisterFormValues) {
     setFormError(null);
@@ -45,9 +52,12 @@ export function RegisterForm() {
         name: values.name,
         email: values.email,
         password: values.password,
+        role: values.role,
       });
       saveSession(auth);
-      router.push(resolvePostLoginPath(searchParams.get('next')));
+      router.push(
+        resolvePostLoginPath(searchParams.get('next'), auth.user.role),
+      );
       router.refresh();
     } catch (error) {
       if (error instanceof ApiError) {
@@ -79,6 +89,23 @@ export function RegisterForm() {
           autoComplete="email"
           placeholder="voce@email.com"
           {...register('email')}
+        />
+      </Field>
+
+      <Field
+        label="Tipo de conta"
+        htmlFor="role"
+        error={errors.role?.message}
+      >
+        <SelectField
+          id="role"
+          value={role}
+          onChange={(value) => setValue('role', value as UserRole)}
+          options={[
+            { value: 'CLIENT', label: 'Cliente — comprar ingressos' },
+            { value: 'ORGANIZER', label: 'Organizador — montar o cartaz' },
+            { value: 'GATE', label: 'Portaria — validar entrada' },
+          ]}
         />
       </Field>
 

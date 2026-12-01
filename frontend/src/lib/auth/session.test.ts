@@ -3,6 +3,7 @@ import {
   clearSelectedSeats,
   getSelectedSeats,
   loginPathWithNext,
+  homePathForRole,
   resolvePostLoginPath,
   saveSelectedSeats,
 } from '@/lib/auth/session';
@@ -29,5 +30,13 @@ describe('auth session helpers', () => {
     expect(resolvePostLoginPath('https://evil.com')).toBe('/');
     expect(resolvePostLoginPath('//evil.com')).toBe('/');
     expect(resolvePostLoginPath('/meus-ingressos')).toBe('/meus-ingressos');
+  });
+
+  it('redireciona pelo papel quando não há next', () => {
+    expect(homePathForRole('ORGANIZER')).toBe('/organizador');
+    expect(homePathForRole('GATE')).toBe('/portaria');
+    expect(homePathForRole('CLIENT')).toBe('/');
+    expect(resolvePostLoginPath(null, 'ORGANIZER')).toBe('/organizador');
+    expect(resolvePostLoginPath(null, 'GATE')).toBe('/portaria');
   });
 });

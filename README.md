@@ -204,7 +204,7 @@ Swagger interativo: `http://localhost:3000/api/docs`.
 
 ## Autenticação
 
-1. `POST /api/auth/register` ou `POST /api/users` — cria cliente e devolve JWT  
+1. `POST /api/auth/register` ou `POST /api/users` — cria conta (`role` opcional: `CLIENT` | `ORGANIZER` | `GATE`) e devolve JWT  
 2. `POST /api/auth/login` — devolve `accessToken`, `tokenType: "Bearer"`, `expiresIn`  
 3. Nas rotas protegidas: `Authorization: Bearer <accessToken>`
 
@@ -254,7 +254,7 @@ Tudo abaixo foi escolhido de propósito para o desafio: produto claro, sandbox h
 ### Ideia e regras de negócio
 
 - **Marca LugarCerto** — plataforma de eventos/ingressos (“o lugar certo, na hora certa”), não um CRUD genérico de pagamento.
-- **Três papéis JWT:** `CLIENT` (compra), `ORGANIZER` (cartaz), `GATE` (entrada). Cadastro público só cria `CLIENT`; organizador e portaria vêm do seed.
+- **Três papéis JWT:** `CLIENT` (compra), `ORGANIZER` (cartaz), `GATE` (entrada). No cadastro dá para escolher o tipo de conta (demo/desafio); o seed continua com as contas de avaliação prontas.
 - **Cartaz local obrigatório para comprar** — o catálogo pode mostrar Ticketmaster, mas a venda só existe depois que o evento está publicado (assentos no Postgres). Eventos TM podem ser materializados no cartaz na hora da compra quando fizer sentido.
 - **Mapa de assentos** — capacidade entre 12 e 144; assentos `AVAILABLE` / `SOLD`; atualização ao vivo com **SSE**.
 - **Ingresso com QR HMAC** — código assinado com `TICKET_QR_SECRET`; validação única na portaria (`VALID` → `USED`).

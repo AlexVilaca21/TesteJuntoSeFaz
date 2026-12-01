@@ -162,7 +162,7 @@ export const openApiDocument = {
     '/auth/register': {
       post: {
         tags: ['Auth'],
-        summary: 'Cadastro de cliente + JWT',
+        summary: 'Cadastro + JWT (cliente, organizador ou portaria)',
         requestBody: jsonBody({
           type: 'object',
           required: ['name', 'email', 'password'],
@@ -170,6 +170,12 @@ export const openApiDocument = {
             name: { type: 'string' },
             email: { type: 'string', format: 'email' },
             password: { type: 'string', minLength: 8 },
+            role: {
+              type: 'string',
+              enum: ['CLIENT', 'ORGANIZER', 'GATE'],
+              default: 'CLIENT',
+              description: 'Papel da conta (demo/desafio)',
+            },
           },
         }),
         responses: {
@@ -191,7 +197,7 @@ export const openApiDocument = {
     '/users': {
       post: {
         tags: ['Users'],
-        summary: 'Criar cliente (alias de register)',
+        summary: 'Criar conta (alias de register)',
         requestBody: jsonBody({
           type: 'object',
           required: ['name', 'email', 'password'],
@@ -199,6 +205,11 @@ export const openApiDocument = {
             name: { type: 'string' },
             email: { type: 'string' },
             password: { type: 'string' },
+            role: {
+              type: 'string',
+              enum: ['CLIENT', 'ORGANIZER', 'GATE'],
+              default: 'CLIENT',
+            },
           },
         }),
         responses: {

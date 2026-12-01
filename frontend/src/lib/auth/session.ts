@@ -9,10 +9,20 @@ export function loginPathWithNext(nextPath: string): string {
   return `/login?next=${encodeURIComponent(next)}`;
 }
 
-export function resolvePostLoginPath(next: string | null | undefined): string {
-  if (!next) return '/';
-  if (!next.startsWith('/') || next.startsWith('//')) return '/';
-  return next;
+export function homePathForRole(role: string | null | undefined): string {
+  if (role === 'ORGANIZER') return '/organizador';
+  if (role === 'GATE') return '/portaria';
+  return '/';
+}
+
+export function resolvePostLoginPath(
+  next: string | null | undefined,
+  role?: string | null,
+): string {
+  if (next && next.startsWith('/') && !next.startsWith('//')) {
+    return next;
+  }
+  return homePathForRole(role);
 }
 
 const SEATS_KEY_PREFIX = 'lugarcerto.selectedSeats.';
