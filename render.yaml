@@ -4,15 +4,14 @@ services:
     runtime: node
     plan: free
     rootDir: backend
-    # Free tier não aceita preDeployCommand — migrate no build.
-    buildCommand: yarn install --frozen-lockfile && yarn build && yarn prisma:deploy
+    # Free: migrate no build. --production=false garante @types/typescript no install
+    # mesmo com NODE_ENV=production no runtime do Render.
+    buildCommand: yarn install --frozen-lockfile --production=false && yarn build && yarn prisma:deploy
     startCommand: yarn start:prod
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
         value: "20"
-      - key: NODE_ENV
-        value: production
       - key: DATABASE_URL
         sync: false
       - key: TICKETMASTER_API_KEY
@@ -35,12 +34,10 @@ services:
     runtime: node
     plan: free
     rootDir: frontend
-    buildCommand: yarn install --frozen-lockfile && yarn build
+    buildCommand: yarn install --frozen-lockfile --production=false && yarn build
     startCommand: yarn start
     envVars:
       - key: NODE_VERSION
         value: "20"
-      - key: NODE_ENV
-        value: production
       - key: NEXT_PUBLIC_API_URL
         sync: false

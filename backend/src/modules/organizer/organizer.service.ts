@@ -57,13 +57,10 @@ class OrganizerService {
       { length: Math.max(maxPages - 1, 0) },
       (_, index) => index + 1,
     );
-    const remaining = await mapWithConcurrency(
-      remainingPages,
-      2,
-      (page) =>
-        ticketmasterService.searchEvents(
-          this.buildCatalogParams(query, page, size),
-        ),
+    const remaining = await mapWithConcurrency(remainingPages, 2, (page) =>
+      ticketmasterService.searchEvents(
+        this.buildCatalogParams(query, page, size),
+      ),
     );
     const batches = [first, ...remaining];
 
